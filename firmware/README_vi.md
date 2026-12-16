@@ -7,9 +7,10 @@ ESP32 + DHT11 (hoặc DHT22) + OLED SSD1306 + relay 2 kênh (máy phun sương 1
 
 1. Cài extension **PlatformIO IDE** cho VS Code.
 2. `File > Open Folder...` rồi mở thư mục này. PlatformIO tự tải toolchain và thư viện.
-3. Mở `include/config.h` và sửa:
+3. Chép `include/secrets.h.example` thành `include/secrets.h` (không commit) và sửa:
    - `WIFI_SSID`, `WIFI_PASS`: WiFi 2.4 GHz. Nếu để `YOUR_WIFI_SSID` thì thiết bị chạy offline, vẫn tự điều khiển được.
-   - `DEVICE_ID`: đặt tên riêng, vì broker công cộng ai cũng thấy.
+   - `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS`: broker riêng trong mạng LAN, xem [`server/mosquitto/README.md`](../server/mosquitto/README.md). Xóa các dòng này để dùng broker công cộng `broker.hivemq.com`.
+4. Trong `include/config.h`, `DEVICE_ID` phải trùng `MQTT_USER`. Nếu dùng broker công cộng thì đặt tên riêng, vì ai cũng thấy.
 
 ## 2. Nạp vào ESP32
 

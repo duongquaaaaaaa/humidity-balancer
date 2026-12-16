@@ -4,7 +4,7 @@
 
 Humidity Balancer là đồ án IoT trong lĩnh vực Smart Home. ESP32 đọc độ ẩm tương đối (RH) và nhiệt độ từ cảm biến DHT11 (DHT22 trong mô phỏng), điều khiển máy phun sương hoặc máy hút ẩm qua relay để giữ độ ẩm trong dải mặc định **40–50% RH**, với điểm đích **45% RH**. Vòng điều khiển chạy trên ESP32 để chế độ Auto tiếp tục hoạt động khi mất Wi-Fi. Dashboard dùng MQTT để theo dõi, nhận cảnh báo và gửi lệnh từ xa.
 
-**Trạng thái kho:** Firmware ESP32 (dự án PlatformIO trong [`firmware/`](firmware/)) đã biên dịch được và bản `bench` chạy trên ESP32 thật với cảm biến, OLED và module relay. Máy phun sương và máy hút ẩm chưa được lắp nên chưa thử với tải thật. Máy chủ và dashboard vẫn đang ở giai đoạn thiết kế.
+**Trạng thái kho:** Firmware ESP32 (dự án PlatformIO trong [`firmware/`](firmware/)) đã biên dịch được và bản `bench` chạy trên ESP32 thật với cảm biến, OLED và module relay. Máy phun sương và máy hút ẩm chưa được lắp nên chưa thử với tải thật. Broker Mosquitto riêng (xác thực và ACL, chưa TLS) đã có cấu hình Docker Compose trong [`server/mosquitto/`](server/mosquitto/), để ESP32 nhận lệnh qua Wi-Fi trong mạng LAN, cùng trang web điều khiển trong [`dashboard/web/`](dashboard/README.md). Các dịch vụ máy chủ khác và dashboard vẫn đang ở giai đoạn thiết kế.
 
 ## Kiến trúc hệ thống
 
@@ -73,7 +73,7 @@ ESP32 gửi telemetry mỗi 10 giây. Bản tin `status` được gửi ngay khi
 
 Mỗi lệnh có `cmd_id` duy nhất để phát hiện lệnh trùng và đối chiếu phản hồi. Khi đổi ngưỡng, firmware kiểm tra các giá trị nằm trong 20–80% RH, `high - low` tối thiểu 5 điểm phần trăm và `low < target < high`. Offset hiệu chỉnh nằm trong ±10% RH. Ngưỡng và offset được lưu vào flash.
 
-**Bảo mật.** Firmware hiện kết nối broker công khai `broker.hivemq.com` qua cổng 1883, không TLS và không xác thực, chỉ phù hợp để thử nghiệm. Khi triển khai thật cần broker riêng với TLS, tài khoản riêng và ACL theo thiết bị. Thông tin Wi-Fi và MQTT nằm trong `firmware/include/config.h`.
+**Bảo mật.** Mặc định (và luôn luôn trong Wokwi) firmware kết nối broker công khai `broker.hivemq.com` qua cổng 1883, không TLS và không xác thực, chỉ phù hợp để thử nghiệm. Trên ESP32 thật, `firmware/include/secrets.h` (không commit) trỏ firmware tới broker riêng trong [`server/mosquitto/`](server/mosquitto/), có tài khoản riêng và ACL theo thiết bị nhưng chưa có TLS.
 
 ## Phần cứng
 
@@ -105,9 +105,10 @@ Các thư mục dưới đây có hướng dẫn ngắn cho từng phần. Các 
 | Đường dẫn | Nội dung |
 | --- | --- |
 | [`firmware/`](firmware/) | Firmware ESP32 (PlatformIO), cấu hình mô phỏng Wokwi và đặc tả |
+| [`server/mosquitto/`](server/mosquitto/) | Cấu hình broker Mosquitto, ACL và script tạo tài khoản |
 | [`server/ingest/`](server/ingest/) | Nhận MQTT, kiểm tra JSON và đưa bản tin vào RabbitMQ |
 | [`server/writer/`](server/writer/) | Nhận bản tin từ RabbitMQ và ghi vào InfluxDB |
-| [`dashboard/`](dashboard/) | Flow Node-RED và dashboard Grafana |
+| [`dashboard/`](dashboard/) | Trang web điều khiển qua MQTT/WebSocket; sau này thêm flow Node-RED và Grafana |
 | [`docs/`](docs/) | Sơ đồ đấu nối và tài liệu kiểm thử |
 | [`docker-compose.yml`](docker-compose.yml) | Khung khai báo dịch vụ máy chủ |
 | [`.env.example`](.env.example) | Mẫu biến môi trường cho dịch vụ máy chủ |

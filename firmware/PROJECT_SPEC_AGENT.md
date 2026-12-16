@@ -359,7 +359,7 @@ Every command needs a unique `cmd_id`; the last 8 ids are remembered and duplica
 
 ## 8. MQTT
 
-Default `DEVICE_ID`: `humidity-ctrl-g12-single-sim` (change to a unique value on a public broker). Simulation broker: `broker.hivemq.com:1883`, **no TLS, no authentication** (simulation only).
+Default `DEVICE_ID`: `humidity-ctrl-g12-single-sim` (change to a unique value on a public broker). Simulation broker (and the default when no `include/secrets.h` exists): `broker.hivemq.com:1883`, **no TLS, no authentication**. Real board: `include/secrets.h` (gitignored, from `secrets.h.example`) sets WiFi and the private Mosquitto broker in `server/mosquitto/` (LAN, username = `DEVICE_ID`, per-device ACL, no TLS yet). The `wokwi` build ignores `secrets.h`.
 
 | Purpose | Topic | Retained | Notes |
 | --- | --- | --- | --- |
@@ -384,6 +384,7 @@ Limitations: PubSubClient publishes at **QoS 0 only**. For production use TLS, p
 | --- | --- |
 | `platformio.ini` | PlatformIO environments `esp32dev`, `bench`, `wokwi`, `diag` |
 | `include/config.h` | WiFi, MQTT, pins, sensor type, default thresholds |
+| `include/secrets.h.example` | Template for WiFi and private broker credentials; copy to gitignored `secrets.h` |
 | `src/main.cpp` | Firmware |
 | `src/diag.cpp` | Hardware diagnostic (env `diag` only) |
 | `diagram.json`, `wokwi.toml` | Wokwi circuit (relay modules + LEDs stand in for the loads) |

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Humidity Balancer · Điều khiển</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">💧</span>
+    <div>
+      <h1>Humidity Balancer</h1>
+      <p class="sub" id="deviceLine">Chưa kết nối</p>
+    </div>
+  </div>
+  <div class="conn">
+    <span class="pill" id="brokerPill" data-state="off">Broker: ngắt</span>
+    <span class="pill" id="devicePill" data-state="off">Thiết bị: ?</span>
+    <button class="ghost" id="logoutBtn" hidden>Ngắt kết nối</button>
+  </div>
+</header>
+
+<!-- Đăng nhập broker -->
+<section class="card login" id="loginCard">
+  <h2>Kết nối broker</h2>
+  <form id="loginForm" autocomplete="on">
+    <div class="grid2">
+      <label>Máy chủ (IP broker)
+        <input id="fHost" required placeholder="192.168.1.10">
+      </label>
+      <label>Cổng WebSocket
+        <input id="fPort" type="number" required value="9001" min="1" max="65535">
+      </label>
+      <label>Tài khoản
+        <input id="fUser" required value="dashboard" autocomplete="username">
+      </label>
+      <label>Mật khẩu
+        <input id="fPass" type="password" required autocomplete="current-password">
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" id="fRemember"> Nhớ mật khẩu trên trình duyệt này</label>
+    <div class="row">
+      <button type="submit" class="primary" id="connectBtn">Kết nối</button>
+      <span class="hint" id="loginMsg"></span>
+    </div>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <div class="toolbar">
+    <label>Thiết bị
+      <select id="deviceSelect"></select>
+    </label>
+    <span class="hint" id="lastSeen"></span>
+  </div>
+
+  <div class="alerts" id="alerts"></div>
+
+  <!-- Số đo -->
+  <section class="card mood" id="moodCard" data-c="unknown">
+    <svg class="face" id="face" viewBox="0 0 120 120" role="img" aria-labelledby="moodTitle">
+      <g class="face-body">
+        <circle class="face-head" cx="60" cy="60" r="52"/>
+        <g class="face-eyes">
+          <ellipse class="eye" cx="42" cy="50" rx="6" ry="7"/>
+          <ellipse class="eye" cx="78" cy="50" rx="6" ry="7"/>
+        </g>
+        <g class="face-xeyes">
+          <path d="M35 43l14 14M49 43L35 57M71 43l14 14M85 43L71 57"/>
+        </g>
+        <path class="mouth" id="mouth" d="M38 76 Q60 98 82 76"/>
+        <path class="sweat" d="M95 30 q-7 10 0 14 q7 -4 0 -14z"/>
+        <g class="snow"><path d="M18 24v14M11 31h14M13 26l10 10M23 26L13 36"/></g>
+        <g class="drops"><path d="M14 58 q-5 8 0 11 q5 -3 0 -11z"/><path d="M104 66 q-5 8 0 11 q5 -3 0 -11z"/><path d="M26 92 q-4 7 0 9 q4 -2 0 -9z"/></g>
+        <g class="dryfx"><path d="M24 64l5 4-3 4 5 3M96 64l-5 4 3 4-5 3"/></g>
+      </g>
+    </svg>
+    <div class="mood-text">
+      <div class="mood-title" id="moodTitle">Chưa có số đo</div>
+      <div class="mood-sub" id="moodSub">Đang chờ ESP32 gửi dữ liệu...</div>
+      <div class="tags" id="moodTags"></div>
+    </div>
+    <details class="criteria" id="criteriaBox">
+      <summary>Đánh giá theo tiêu chuẩn</summary>
+      <ul id="criteria"></ul>
+      <p class="hint">Tham chiếu: ASHRAE 55 / ISO 7730 (vùng tiện nghi, RH 30–60%, ≤ 12 g/kg), WHO và biểu đồ Sterling (RH 40–60% hạn chế vi khuẩn, mạt bụi, nấm mốc), thang điểm sương NWS, chỉ số nhiệt NOAA. Trang tự tính từ RH và nhiệt độ; mức tổng là mức xấu nhất.</p>
+    </details>
+  </section>
+
+  <section class="card hero">
+    <div class="rh">
+      <div class="rh-label">Độ ẩm</div>
+      <div class="rh-value"><span id="vRh">--</span><small>% RH</small></div>
+      <div class="band" aria-hidden="true">
+        <div class="band-ok" id="bandOk"></div>
+        <div class="band-target" id="bandTarget"></div>
+        <div class="band-marker" id="bandMarker"></div>
+      </div>
+      <div class="band-scale"><span>0</span><span id="bandText">ngưỡng --</span><span>100</span></div>
+    </div>
+    <div class="metrics">
+      <div class="metric"><span>Nhiệt độ</span><b id="vT">--</b></div>
+      <div class="metric"><span>Điểm sương</span><b id="vDew">--</b></div>
+      <div class="metric"><span>Chỉ số nhiệt</span><b id="vHeat">--</b></div>
+      <div class="metric"><span>Tiện nghi</span><b id="vComfort" class="comfort">--</b></div>
+      <div class="metric"><span>Wi-Fi</span><b id="vRssi">--</b></div>
+      <div class="metric"><span>Trạng thái</span><b id="vFsm">--</b></div>
+    </div>
+  </section>
+
+  <!-- Dự báo -->
+  <section class="card">
+    <div class="card-head">
+      <h2>Dự báo độ ẩm</h2>
+      <span class="hint" id="fcTrend"></span>
+    </div>
+    <div class="fc-grid">
+      <div class="metric"><span>15 phút nữa</span><b id="fc15">--</b></div>
+      <div class="metric"><span>30 phút nữa</span><b id="fc30">--</b></div>
+      <div class="metric"><span>60 phút nữa</span><b id="fc60">--</b></div>
+    </div>
+    <p class="fc-msg" id="fcMsg">Đang thu thập số liệu...</p>
+    <svg class="chart" id="chart" viewBox="0 0 600 220" aria-label="Biểu đồ RH và dự báo"></svg>
+    <div class="legend">
+      <span><i class="lg-line"></i>RH đo được</span>
+      <span><i class="lg-dash"></i>Dự báo</span>
+      <span><i class="lg-band"></i>Khoảng tin cậy</span>
+      <span><i class="lg-ok"></i>Dải ngưỡng</span>
+    </div>
+    <p class="hint">Dự báo ngoại suy xu hướng 30 phút gần nhất (hồi quy tuyến tính có trọng số), giả định máy giữ nguyên trạng thái hiện tại. Lịch sử lưu trên trình duyệt này (tối đa 7 ngày), nên chỉ có khi trang được mở.</p>
+  </section>
+
+  <!-- Phân tích lịch sử -->
+  <section class="card">
+    <div class="card-head">
+      <h2>24 giờ qua và lời khuyên</h2>
+      <span class="hint" id="anCoverage"></span>
+    </div>
+    <div class="fc-grid an-grid" id="anStats"></div>
+    <h3 class="sub-h">Lời khuyên</h3>
+    <ul class="advice" id="advice"></ul>
+    <p class="hint">Phân tích dựa trên lịch sử lưu trong trình duyệt này (tối đa 7 ngày, chỉ khi trang đang mở). Tốc độ hút ẩm/phun sương được đo từ các đoạn máy chạy liên tục ≥ 8 phút; khung giờ cao điểm cần ≥ 2 ngày số liệu.</p>
+  </section>
+
+  <!-- Chế độ và máy -->
+  <section class="card">
+    <div class="card-head">
+      <h2>Điều khiển</h2>
+      <div class="seg" role="group" aria-label="Chế độ">
+        <button data-mode="auto" id="modeAuto">Auto</button>
+        <button data-mode="manual" id="modeManual">Manual</button>
+      </div>
+    </div>
+    <p class="hint" id="modeHint">Ở Auto, ESP32 tự bật tắt máy theo ngưỡng. Chuyển sang Manual để bật tắt bằng tay.</p>
+
+    <div class="appliances">
+      <div class="appliance" id="mistBox">
+        <div class="app-head">
+          <span class="dot" id="mistDot"></span>
+          <h3>Máy phun sương</h3>
+          <span class="state" id="mistState">--</span>
+        </div>
+        <div class="row">
+          <button class="primary" data-dev="mist" data-state="on">Bật</button>
+          <button data-dev="mist" data-state="off">Tắt</button>
+        </div>
+      </div>
+      <div class="appliance" id="dehumBox">
+        <div class="app-head">
+          <span class="dot" id="dehumDot"></span>
+          <h3>Máy hút ẩm</h3>
+          <span class="state" id="dehumState">--</span>
+        </div>
+        <div class="row">
+          <button class="primary" data-dev="dehum" data-state="on">Bật</button>
+          <button data-dev="dehum" data-state="off">Tắt</button>
+        </div>
+      </div>
+    </div>
+    <label class="inline">Bật tay trong
+      <input id="durMin" type="number" min="1" max="240" value="30"> phút, sau đó tự về Auto
+    </label>
+    <p class="hint">Liên động, giới hạn an toàn và thời gian chạy/nghỉ tối thiểu vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
+    <button class="danger" id="resetFaultBtn" hidden>Xóa lỗi (reset_fault)</button>
+  </section>
+
+  <!-- Cài đặt -->
+  <section class="card">
+    <h2>Ngưỡng và hiệu chỉnh</h2>
+    <form id="thForm" class="grid3">
+      <label>Bật phun sương dưới
+        <input id="thLow" type="number" step="0.5" min="20" max="80" required>
+      </label>
+      <label>Điểm đích
+        <input id="thTarget" type="number" step="0.5" min="20" max="80" required>
+      </label>
+      <label>Bật hút ẩm trên
+        <input id="thHigh" type="number" step="0.5" min="20" max="80" required>
+      </label>
+      <button type="submit">Lưu ngưỡng</button>
+    </form>
+    <p class="hint">20–80% RH, cao − thấp ≥ 5, thấp &lt; đích &lt; cao. Lưu vào flash của ESP32.</p>
+    <form id="calForm" class="grid3">
+      <label>Offset hiệu chỉnh (% RH)
+        <input id="calOffset" type="number" step="0.1" min="-10" max="10" required>
+      </label>
+      <button type="submit">Lưu offset</button>
+    </form>
+  </section>
+
+  <!-- Nhật ký lệnh -->
+  <section class="card">
+    <div class="card-head">
+      <h2>Lệnh đã gửi</h2>
+      <button class="ghost" id="clearLog">Xóa</button>
+    </div>
+    <ol class="log" id="log"></ol>
+    <p class="hint" id="logEmpty">Chưa có lệnh nào. Nhật ký được lưu trên trình duyệt này (100 lệnh gần nhất).</p>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/mqtt.min.js"></script>
+<script src="comfort.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
