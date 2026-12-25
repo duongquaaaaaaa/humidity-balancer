@@ -1,0 +1,22 @@
+# ACL của Mosquitto. Topic: home/humidity/<device_id>/<hậu tố>
+# Tài khoản ESP32 phải trùng DEVICE_ID trong firmware/include/config.h,
+# vì %u được thay bằng tên đăng nhập. Mỗi thiết bị chỉ chạm được topic của mình.
+pattern write home/humidity/%u/meta
+pattern write home/humidity/%u/telemetry
+pattern write home/humidity/%u/status
+pattern write home/humidity/%u/cmd/ack
+pattern read  home/humidity/%u/cmd
+pattern read  home/humidity/%u/config
+
+# Tiến trình ingest: chỉ đọc dữ liệu thiết bị gửi lên
+user ingest
+topic read home/humidity/+/meta
+topic read home/humidity/+/telemetry
+topic read home/humidity/+/status
+topic read home/humidity/+/cmd/ack
+
+# Dashboard (Node-RED, MQTTX): đọc tất cả, gửi lệnh và cấu hình
+user dashboard
+topic read  home/humidity/#
+topic write home/humidity/+/cmd
+topic write home/humidity/+/config

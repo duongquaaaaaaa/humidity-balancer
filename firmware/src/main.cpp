@@ -1031,6 +1031,9 @@ void loop() {
   serialStep();
   networkStep(now);
   processPending();
+  // Commands above stamp timers with a fresh millis(); a stale `now` would
+  // make (now - since) underflow and end manual mode in the same loop.
+  now = millis();
   controlStep(now);
 
   now = millis();

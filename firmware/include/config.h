@@ -1,6 +1,14 @@
 #pragma once
 // ===== User configuration: edit this file before flashing =====
 
+// ---- Secrets (real board only) ----
+// Copy include/secrets.h.example to include/secrets.h (gitignored) and fill in
+// your WiFi and private broker account. Anything it defines overrides the
+// defaults below. The Wokwi build ignores it and always uses the public broker.
+#if !defined(WOKWI_SIM) && __has_include("secrets.h")
+  #include "secrets.h"
+#endif
+
 // ---- WiFi ----
 // Leave WIFI_SSID as "YOUR_WIFI_SSID" (or empty) to run fully offline
 // (local control still works, MQTT is disabled).
@@ -8,16 +16,23 @@
   #define WIFI_SSID "Wokwi-GUEST"
   #define WIFI_PASS ""
 #else
-  #define WIFI_SSID "YOUR_WIFI_SSID"
-  #define WIFI_PASS "YOUR_WIFI_PASSWORD"
+  #ifndef WIFI_SSID
+    #define WIFI_SSID "YOUR_WIFI_SSID"
+    #define WIFI_PASS "YOUR_WIFI_PASSWORD"
+  #endif
 #endif
 
 // ---- MQTT ----
-// Public test broker: NO TLS, NO auth. Use a private broker for real deployment.
-#define MQTT_HOST "broker.hivemq.com"
-#define MQTT_PORT 1883
-#define MQTT_USER ""          // empty = no authentication
-#define MQTT_PASS ""
+// Default: public test broker, NO TLS, NO auth (simulation and quick tests).
+// The private broker (server/mosquitto) is set in secrets.h.
+#ifndef MQTT_HOST
+  #define MQTT_HOST "broker.hivemq.com"
+  #define MQTT_PORT 1883
+#endif
+#ifndef MQTT_USER
+  #define MQTT_USER ""          // empty = no authentication
+  #define MQTT_PASS ""
+#endif
 // Must be unique on a public broker.
 #ifdef WOKWI_SIM
   #define DEVICE_ID "humidity-ctrl-g12-single-sim"

@@ -8,3 +8,8 @@
 __pycache__/
 *.py[cod]
 .pio/
+
+# Mật khẩu Mosquitto (tạo bằng server/mosquitto/add-user.sh)
+server/mosquitto/config/passwd
+# Wi-Fi và tài khoản MQTT của ESP32 (chép từ secrets.h.example)
+firmware/include/secrets.h

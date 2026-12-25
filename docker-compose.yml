@@ -1,3 +1,26 @@
-# Bổ sung khai báo dịch vụ khi có cấu hình triển khai tương ứng.
-# Dịch vụ dự kiến gồm Mosquitto, RabbitMQ, InfluxDB, Node-RED và Grafana.
-services: {}
+# Dịch vụ dự kiến còn lại: RabbitMQ, InfluxDB, Node-RED và Grafana.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: hb-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883" # MQTT cho ESP32 (qua Wi-Fi/LAN) và MQTTX
+      - "9001:9001" # MQTT qua WebSocket cho dashboard trên trình duyệt
+    volumes:
+      - ./server/mosquitto/config:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: hb-web
+    restart: unless-stopped
+    ports:
+      - "8080:80" # Trang điều khiển: http://<IP máy chủ>:8080
+    volumes:
+      - ./dashboard/web:/usr/share/nginx/html:ro
+
+volumes:
+  mosquitto-data:
+  mosquitto-log:
