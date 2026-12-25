@@ -487,7 +487,7 @@ function renderMood(st, tel, stale) {
     const floor = cur.level >= 2 ? 2 : 1;
     const worst = cur.items.filter((i) => i.level >= floor).sort((a, b) => b.level - a.level).slice(0, 3);
     sub = worst.length
-      ? worst.map((i) => `${i.name}: ${i.text.charAt(0).toLowerCase()}${i.text.slice(1)}`).join(". ") + "."
+      ? worst.map((i) => `${i.name}: ${/^[A-Z]{2}/.test(i.text) ? i.text : i.text.charAt(0).toLowerCase() + i.text.slice(1)}`).join(". ") + "."
       : "Nhiệt độ, độ ẩm và điểm sương đều trong vùng tiện nghi.";
   }
   if (st.fsm === "HUMIDIFYING") sub += " Máy phun sương đang chạy.";
