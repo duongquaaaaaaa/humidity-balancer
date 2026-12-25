@@ -9,6 +9,8 @@ Thư mục chứa báo cáo và slide thuyết trình viết bằng LaTeX. Sơ �
 | [`common/`](common/) | Phần dùng chung: màu, sơ đồ kiến trúc và máy trạng thái (TikZ) |
 | [`figures/`](figures/) | Ảnh chụp trang web (dữ liệu minh họa) |
 
+Bản PDF đã biên dịch sẵn: [báo cáo](report/build/main.pdf), [slide](slides/build/slides.pdf). Sửa `.tex` xong thì biên dịch lại để PDF khớp với mã nguồn.
+
 ## Biên dịch
 
 Cần XeLaTeX và gói tiếng Việt (Arch: `sudo pacman -S texlive-xetex texlive-langother`), font Noto Serif, Noto Sans, Noto Sans Mono.

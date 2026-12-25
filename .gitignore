@@ -14,9 +14,7 @@ server/mosquitto/config/passwd
 # Wi-Fi và tài khoản MQTT của ESP32 (chép từ secrets.h.example)
 firmware/include/secrets.h
 
-# Tệp sinh ra khi biên dịch LaTeX (PDF và tệp trung gian)
-docs/**/build/
-docs/**/*.pdf
+# Tệp trung gian khi biên dịch LaTeX (PDF trong build/ vẫn được commit)
 *.aux
 *.log
 *.fls
