@@ -1,0 +1,425 @@
+% Slide thuyết trình Humidity Balancer — biên dịch bằng XeLaTeX:
+%   cd docs/slides && latexmk -xelatex -outdir=build slides.tex
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usetheme[progressbar=frametitle,numbering=fraction,block=fill]{metropolis}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\setsansfont{Noto Sans}
+\setmonofont{Noto Sans Mono}[Scale=0.85]
+
+\usepackage{graphicx}
+\graphicspath{{../figures/}}
+\usepackage{booktabs,tabularx,array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
+\input{../common/colors.tex}
+
+\setbeamercolor{frametitle}{bg=hbBlue,fg=white}
+\setbeamercolor{progress bar}{fg=hbOrange,bg=hbLine}
+\setbeamercolor{alerted text}{fg=hbRed}
+\setbeamercolor{example text}{fg=hbGreen}
+\setbeamercolor{block title}{bg=hbTint,fg=hbBlue}
+\setbeamercolor{block body}{bg=hbTint!40}
+
+\newcommand{\code}[1]{\texttt{#1}}
+% Tên thành viên: sửa ở đây là đổi khắp slide
+\newcommand{\memberA}{Phạm Văn Sâm}
+\newcommand{\memberB}{Nguyễn Công Vinh}
+\newcommand{\memberC}{Nguyễn Khắc Duy}
+% Nhãn người trình bày ở góc mỗi slide
+\newcommand{\presenter}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=south east, font=\scriptsize\sffamily, text=hbGray, inner sep=6pt]
+      at ([xshift=-1.3cm,yshift=1pt]current page.south east) {Trình bày: #1};
+  \end{tikzpicture}}
+
+\title{Hệ thống cân bằng độ ẩm tự động}
+\subtitle{Humidity Balancer · ESP32 + MQTT + Web}
+\author{Nhóm 12 ``Tam đại con gà'' \\ \small\memberA{} · \memberB{} · \memberC}
+\institute{Đồ án môn Internet of Things}
+\date{Tháng 12/2026}
+
+\begin{document}
+
+\maketitle
+
+% ------------------------------------------------------------------ nội dung
+\begin{frame}{Nội dung}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{enumerate}
+      \item Bài toán và mục tiêu
+      \item Kiến trúc hệ thống
+      \item Phần cứng
+      \item Firmware ESP32
+      \item MQTT và broker
+      \item Trang web điều khiển
+      \item Kiểm thử, phân công, kết luận
+    \end{enumerate}
+    \column{0.5\textwidth}
+    \small
+    % \begin{tabular}{@{}ll@{}}
+    %   \toprule
+    %   Phần & Trình bày \\
+    %   \midrule
+    %   1, 6 & \memberC \\
+    %   2, 5, 7 (kiểm thử) & \memberB \\
+    %   3, 4 & \memberA \\
+    %   Demo, kết luận & Cả nhóm \\
+    %   \bottomrule
+    % \end{tabular}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 1
+\section{Bài toán và mục tiêu}
+
+\begin{frame}{Vì sao cần cân bằng độ ẩm?}
+  \presenter{\memberC}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+    \begin{itemize}
+      \item \alert{Trên 60\% RH}: mạt bụi phát triển mạnh
+      \item \alert{Từ 70\% kéo dài}: nấm mốc, đọng nước
+      \item \alert{Dưới 30--40\%}: khô da, mắt, đường hô hấp
+      \item Việt Nam: mùa nồm ẩm và mùa hanh khô\\$\Rightarrow$ cần cả \textbf{tăng} lẫn \textbf{giảm} độ ẩm
+    \end{itemize}
+    \column{0.42\textwidth}
+    \begin{exampleblock}{Mục tiêu}
+      \begin{itemize}\small
+        \item Giữ RH trong \textbf{40--50\%}, đích 45\%
+        \item An toàn: liên động, giới hạn cứng
+        \item Điều khiển từ xa qua MQTT riêng
+        \item Web: tiện nghi, dự báo, lời khuyên
+      \end{itemize}
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 2
+\section{Kiến trúc hệ thống}
+
+\begin{frame}{Kiến trúc bốn lớp}
+  \presenter{\memberB}
+  \centering
+  \resizebox{\textwidth}{!}{\input{../common/architecture.tex}}
+  \vspace{4pt}
+  \small Quyết định điều khiển nằm trên \textbf{ESP32}: mất Wi-Fi hay broker, chế độ Auto vẫn chạy.
+\end{frame}
+
+% ------------------------------------------------------------------ 3
+\section{Phần cứng}
+
+\begin{frame}{Linh kiện và đấu nối}
+  \presenter{\memberA}
+  \begin{columns}[T]
+    \column{0.56\textwidth}
+    \small
+    \begin{tabular}{@{}ll@{}}
+      \toprule
+      Linh kiện & Chân ESP32 \\
+      \midrule
+      DHT11 (RH, nhiệt độ) & GPIO 4 \\
+      OLED SSD1306 I2C & GPIO 21, 22 \\
+      Relay 1: phun sương 12 V & GPIO 26 \\
+      Relay 2: máy hút ẩm & GPIO 27 \\
+      Module relay 5 V & VIN, GND \\
+      \bottomrule
+    \end{tabular}
+    \column{0.42\textwidth}
+    \begin{alertblock}{An toàn điện}
+      \small
+      \begin{itemize}
+        \item Tiếp điểm \textbf{NO}: mất điện $\Rightarrow$ tải tắt
+        \item Tải không chung GND với ESP32
+        \item 220 V: chỉ ngắt dây pha, relay 10 A
+        \item Relay ghi mức TẮT trước khi \code{pinMode}
+      \end{itemize}
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 4
+\section{Firmware ESP32}
+
+\begin{frame}{Đo, lọc và luật điều khiển}
+  \presenter{\memberA}
+  \begin{columns}[T]
+    \column{0.42\textwidth}
+    \textbf{Lọc mỗi mẫu (5 s/lần)}
+    \begin{enumerate}\small
+      \item Loại mẫu lỗi, nhảy $>$ 10\% RH
+      \item Trung vị 3 mẫu
+      \item Cộng offset hiệu chỉnh $\pm$10\%
+    \end{enumerate}
+    \vspace{4pt}
+    \small Điểm sương theo công thức Magnus, chỉ số nhiệt NOAA.
+    \column{0.56\textwidth}
+    \textbf{Hysteresis ở chế độ Auto}\\[4pt]
+    \small
+    \begin{tabular}{@{}lccc@{}}
+      \toprule
+      Máy & Bật & Tắt & Chạy/nghỉ \\
+      \midrule
+      Phun sương & $<$ 40\% & $\geq$ 45\% & 60 s / 60 s \\
+      Hút ẩm & $>$ 50\% & $\leq$ 45\% & 5 ph / \alert{3 ph} \\
+      \bottomrule
+    \end{tabular}\\[6pt]
+    \footnotesize 3 phút nghỉ bảo vệ máy nén; đổi máy chờ thêm 60 s.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Máy trạng thái}
+  \presenter{\memberA}
+  \centering
+  \resizebox{0.92\textwidth}{!}{\input{../common/fsm.tex}}
+\end{frame}
+
+\begin{frame}{Bất biến an toàn}
+  \presenter{\memberA}
+  \begin{itemize}
+    \item Mọi lệnh relay qua \code{switchOn} / \code{switchOff}: kiểm tra tập trung một chỗ
+    \item \textbf{Liên động}: không bao giờ chạy hai máy cùng lúc, cả Auto lẫn Manual
+    \item \textbf{Giới hạn cứng}: tắt phun sương khi RH $\geq$ 70\%, tắt hút ẩm khi RH $\leq$ 30\%
+    \item \textbf{Khởi động}: hai relay tắt tới khi có số đo hợp lệ + 30 s
+    \item \textbf{FAULT}: mất số đo 60 s $\Rightarrow$ tắt hết, chỉ thoát bằng \code{reset\_fault}
+    \item Manual tự hết hạn sau 30 phút; watchdog 15 s
+  \end{itemize}
+  \vspace{4pt}
+  \small OLED vẽ khuôn mặt tiện nghi động; chỉ số này \alert{không bao giờ} điều khiển relay.
+\end{frame}
+
+% ------------------------------------------------------------------ 5
+\section{MQTT và broker Mosquitto}
+
+\begin{frame}{Topic \code{home/humidity/<device\_id>/\ldots}}
+  \presenter{\memberB}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X c c@{}}
+    \toprule
+    Topic & Hướng & Nội dung & QoS & Retain \\
+    \midrule
+    \code{meta} & ESP32 $\to$ & firmware, IP & 0 & có \\
+    \code{telemetry} & ESP32 $\to$ & RH, nhiệt độ, điểm sương, tiện nghi; 10 s & 0 & --- \\
+    \code{status} & ESP32 $\to$ & chế độ, FSM, máy, ngưỡng, cảnh báo; LWT & 0 / 1 & có \\
+    \code{cmd} & $\to$ ESP32 & \code{set\_mode}, \code{mist}, \code{dehum}, \code{set\_threshold}\ldots & 1 & --- \\
+    \code{cmd/ack} & ESP32 $\to$ & OK / từ chối kèm lý do, theo \code{cmd\_id} & 0 & --- \\
+    \code{config} & $\to$ ESP32 & ngưỡng, offset (tất cả hoặc không) & 1 & có \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{6pt}
+  \footnotesize\ttfamily
+  cmd~~~~~\{"cmd\_id":"web-d4","cmd":"dehum","state":"on"\}\\
+  cmd/ack \{"cmd\_id":"web-d4","ok":false,"reason":"dehumidifier min OFF time not elapsed"\}
+\end{frame}
+
+\begin{frame}{Broker riêng: xác thực và phân quyền}
+  \presenter{\memberB}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \small
+    \begin{tabular}{@{}lp{3.9cm}@{}}
+      \toprule
+      Tài khoản & Quyền (ACL) \\
+      \midrule
+      ESP32 & chỉ topic của chính nó (\code{\%u}) \\
+      \code{dashboard} & đọc tất cả; ghi \code{cmd}, \code{config} \\
+      \code{ingest} & chỉ đọc dữ liệu thiết bị \\
+      \bottomrule
+    \end{tabular}
+    \column{0.45\textwidth}
+    \begin{itemize}\small
+      \item Mosquitto 2.0 trong Docker Compose
+      \item Không cho kết nối ẩn danh
+      \item 1883 cho ESP32, 9001 WebSocket cho web
+      \item Persistence: retained còn sau restart
+      \item \code{passwd}, \code{secrets.h} không vào Git
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 6
+\section{Trang web điều khiển}
+
+\begin{frame}{Giám sát và điều khiển}
+  \presenter{\memberC}
+  \begin{columns}[c]
+    \column{0.6\textwidth}
+    \includegraphics[width=\linewidth]{web-hero.png}\\[4pt]
+    \includegraphics[width=\linewidth]{web-control.png}
+    \column{0.38\textwidth}
+    \small
+    \begin{itemize}
+      \item HTML tĩnh + MQTT.js, không backend
+      \item Máy tính và điện thoại cùng Wi-Fi
+      \item Auto/Manual, bật tắt máy, ngưỡng, offset
+      \item Nhật ký lệnh: OK, từ chối kèm lý do, không phản hồi
+    \end{itemize}
+    \vspace{4pt}
+    \tiny Dữ liệu minh họa
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Đánh giá tiện nghi theo tiêu chuẩn}
+  \presenter{\memberC}
+  \begin{columns}[c]
+    \column{0.46\textwidth}
+    \scriptsize
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Tiêu chí & Chuẩn & Lý tưởng \\
+      \midrule
+      Độ ẩm & WHO, ASHRAE 55 & 40--60\% \\
+      Nhiệt độ & ASHRAE 55 & 23--27\,°C \\
+      Điểm sương & NWS & 10--16\,°C \\
+      Chỉ số nhiệt & NOAA & $<$ 27\,°C \\
+      Nấm mốc & ASHRAE, WHO & RH $<$ 70\% \\
+      Tỉ số ẩm & ASHRAE 55 & $\leq$ 12 g/kg \\
+      \bottomrule
+    \end{tabular}\\[4pt]
+    Mức tổng = tiêu chí xấu nhất
+    \column{0.52\textwidth}
+    \includegraphics[width=\linewidth]{face-good.png}\\[2pt]
+    \includegraphics[width=\linewidth]{face-poor.png}\\[2pt]
+    \includegraphics[width=\linewidth]{face-bad.png}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Dự báo độ ẩm 15 / 30 / 60 phút}
+  \presenter{\memberC}
+  \begin{columns}[c]
+    \column{0.58\textwidth}
+    \includegraphics[width=\linewidth]{web-forecast.png}
+    \column{0.4\textwidth}
+    \small
+    Hồi quy tuyến tính có trọng số trên 30 phút gần nhất:
+    \[
+      \widehat{RH}(t) = a + b\,(t - t_0)
+    \]
+    \[
+      w_i = 0{,}5^{\,(t_0 - t_i)/10\ \text{ph}}
+    \]
+    \begin{itemize}\footnotesize
+      \item Khoảng sai số $\geq$ 0,5\% (DHT11 đo chẵn 1\%)
+      \item ``RH vượt 50\% sau 12 phút $\to$ máy hút ẩm sẽ bật''
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Lịch sử $\to$ lời khuyên}
+  \presenter{\memberC}
+  \begin{columns}[c]
+    \column{0.6\textwidth}
+    \includegraphics[width=\linewidth]{web-insights.png}\\
+    \tiny Lịch sử minh họa
+    \column{0.38\textwidth}
+    \small
+    \begin{itemize}
+      \item \% thời gian RH lý tưởng, giờ RH $\geq$ 70\%
+      \item Máy hút ẩm giảm bao nhiêu \%/giờ $\Rightarrow$ bao lâu về đích
+      \item Máy chạy mà RH không đổi $\Rightarrow$ kiểm tra máy
+      \item Phòng tự hấp ẩm khi tắt máy
+      \item Khung giờ RH cao điểm (từ 2 ngày)
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 7
+\section{Kiểm thử và kết quả}
+
+\begin{frame}{Đã kiểm tra}
+  \presenter{\memberB}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    Hạng mục & Kết quả \\
+    \midrule
+    Build \code{esp32dev}, \code{bench}, \code{wokwi} & cả ba thành công \\
+    ESP32 $\to$ Wi-Fi $\to$ broker & \code{[MQTT] connected}, đúng tài khoản thiết bị \\
+    Không tài khoản, sai mật khẩu & bị từ chối \code{not authorised} \\
+    \code{ingest} gửi lệnh & broker bỏ qua (ACL) \\
+    Lệnh hợp lệ và vi phạm & OK; từ chối kèm lý do \\
+    Web trên máy tính, điện thoại & đúng, không lỗi JavaScript \\
+    Tiện nghi, dự báo & điểm sương khớp firmware; phát hiện $-6$\%/giờ, $+3$\%/giờ \\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+\begin{frame}[fragile]{Lỗi tìm ra khi tích hợp}
+  \presenter{\memberB}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \textbf{Manual bị hủy ngay sau khi bật}
+    \begin{itemize}\small
+      \item ESP32 trả OK nhưng vẫn ở Auto
+      \item \code{now} lấy trước khi xử lý lệnh
+      \item \code{now - start} tràn số không dấu $\approx 4\times10^9$ ms
+      \item Firmware tưởng hết 30 phút $\to$ về Auto
+    \end{itemize}
+\begin{semiverbatim}\footnotesize
+processPending();
+\alert{now = millis();}
+controlStep(now);
+\end{semiverbatim}
+    \column{0.45\textwidth}
+    \textbf{Các lỗi khác}
+    \begin{itemize}\small
+      \item Sai tên Wi-Fi ``K63'' / ``K69'': đối chiếu log Serial với danh sách mạng
+      \item Cổng serial: thiếu nhóm \code{uucp}
+      \item Lệnh lúc ESP32 khởi động: web khóa nút
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Phân công công việc}
+  \small
+  \begin{tabularx}{\textwidth}{@{}p{2.2cm} p{2.6cm} X@{}}
+    \toprule
+    Thành viên & Mảng & Công việc chính \\
+    \midrule
+    \memberA & Phần cứng, firmware & Linh kiện, đấu nối, an toàn điện; lọc cảm biến, FSM, hysteresis, bất biến an toàn, OLED; Wokwi, bản \code{bench}, hiệu chỉnh \\
+    \addlinespace
+    \memberB & Máy chủ, MQTT, tích hợp & Topic, QoS, LWT, lệnh/ack; Mosquitto, Docker Compose, ACL, \code{secrets.h}; tích hợp ESP32--broker; kiểm thử, gỡ lỗi \\
+    \addlinespace
+    \memberC & Trang web, tài liệu & Giao diện, nhật ký lệnh; tiện nghi theo chuẩn, khuôn mặt động; dự báo, phân tích lịch sử, lời khuyên; tổng hợp báo cáo, slide \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{4pt}
+  \footnotesize Việc chung: đặc tả, demo đầu cuối, review chéo code, duyệt báo cáo.
+\end{frame}
+
+\begin{frame}{Hạn chế và hướng phát triển}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    Hạn chế & Hướng phát triển \\
+    \midrule
+    Chưa có TLS & TLS trên Mosquitto, \code{WiFiClientSecure} + CA \\
+    Lịch sử chỉ trong trình duyệt & ingest $\to$ RabbitMQ $\to$ InfluxDB, Grafana \\
+    Dự báo tuyến tính & thêm trạng thái máy, dữ liệu nhiều ngày, thời tiết ngoài trời \\
+    DHT11 $\pm$5\% RH & DHT22 / SHT31, hiệu chỉnh với ẩm kế \\
+    Chưa thử với tải thật & lắp máy phun sương, máy hút ẩm, chạy nhiều ngày \\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+\begin{frame}{Kết luận}
+  \begin{itemize}
+    \item ESP32 thật tự giữ RH 40--50\%, \textbf{cả khi mất mạng}
+    \item An toàn nằm trong firmware: liên động, giới hạn cứng, bảo vệ máy nén, FAULT
+    \item Broker MQTT riêng có xác thực và ACL theo thiết bị
+    \item Web biến số đo thành thông tin: tiện nghi theo chuẩn, dự báo, lời khuyên
+  \end{itemize}
+  \vspace{8pt}
+  \centering
+  \Large\textbf{Demo} \normalsize· trang web \code{http://<IP>:8080} và ESP32 thật
+\end{frame}
+
+\begin{frame}[standout]
+  Cảm ơn thầy cô và các bạn đã lắng nghe!\\[6pt]
+  \normalsize Câu hỏi?
+\end{frame}
+
+\end{document}

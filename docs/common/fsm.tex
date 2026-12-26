@@ -1,0 +1,27 @@
+% Máy trạng thái của bộ điều khiển (TikZ), dùng chung cho báo cáo và slide.
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  st/.style={draw=hbGray, thick, rounded corners=10pt, minimum width=3.3cm, minimum height=0.95cm, align=center, fill=white},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=hbGray},
+  lbl/.style={font=\sffamily\scriptsize, text=hbGray, align=center, fill=white, inner sep=1.5pt},
+]
+  \node[st] (boot) at (0,0) {BOOT\_DELAY};
+  \node[st, draw=hbBlue] (idle) at (5.4,0) {IDLE};
+  \node[st, draw=hbGreen] (hum) at (11.4,2.2) {HUMIDIFYING};
+  \node[st, draw=hbOrange] (deh) at (11.4,-2.2) {DEHUMIDIFYING};
+  \node[st, draw=hbRed, fill=hbRed!6] (fault) at (5.4,-3.6) {FAULT};
+
+  \draw[arr] (-2.4,0) -- node[lbl, above=2pt]{bật nguồn} (boot);
+  \draw[arr] (boot) -- node[lbl, above=2pt]{có số đo hợp lệ\\+ hết 30 s} (idle);
+
+  % IDLE <-> HUMIDIFYING
+  \draw[arr] (idle.north) |- node[lbl, pos=0.75, above=2pt]{RH $<$ 40\%: bật phun sương} (hum.west);
+  \draw[arr] (hum.south) -- ++(0,-0.9) -| node[lbl, pos=0.25, below=1pt]{RH $\geq$ 45\%} ([xshift=8mm]idle.north);
+  % IDLE <-> DEHUMIDIFYING
+  \draw[arr] (idle.south) |- node[lbl, pos=0.75, below=2pt]{RH $>$ 50\%: bật hút ẩm} (deh.west);
+  \draw[arr] (deh.north) -- ++(0,0.9) -| node[lbl, pos=0.25, above=1pt]{RH $\leq$ 45\%} ([xshift=8mm]idle.south);
+
+  % FAULT
+  \draw[arr, draw=hbRed] ([xshift=-8mm]idle.south) -- node[lbl, left=2pt]{mất số đo 60 s\\(từ mọi trạng thái)} ([xshift=-8mm]fault.north);
+  \draw[arr] (fault.west) -| node[lbl, pos=0.3, below=2pt]{lệnh \texttt{reset\_fault}} (boot.south);
+\end{tikzpicture}

@@ -1,0 +1,24 @@
+% Sơ đồ kiến trúc bốn lớp (TikZ), dùng chung cho báo cáo và slide.
+% Cỡ chữ theo ngữ cảnh: bọc trong \resizebox nếu cần.
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  layer/.style={draw=hbLine, rounded corners=6pt, fill=hbTint, minimum width=3.3cm, minimum height=2.6cm, align=center, text width=3.1cm},
+  plan/.style={draw=hbLine, dashed, rounded corners=6pt, minimum width=3.3cm, align=center, text width=3.1cm, text=hbGray},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=hbGray},
+  biarr/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, thick, draw=hbGray},
+  lbl/.style={font=\sffamily\scriptsize, text=hbGray, align=center},
+  node distance=1.25cm
+]
+  \node[layer] (dev) {\textbf{1. Thiết bị}\\[3pt]\footnotesize DHT11\\OLED SSD1306\\2 relay\\máy phun sương\\máy hút ẩm};
+  \node[layer, right=of dev, draw=hbBlue, very thick] (esp) {\textbf{2. Gateway}\\[3pt]\footnotesize ESP32\\lọc cảm biến\\máy trạng thái\\luật an toàn};
+  \node[layer, right=of esp] (srv) {\textbf{3. Máy chủ}\\[3pt]\footnotesize Mosquitto 2.0\\xác thực + ACL\\nginx (web)\\Docker Compose};
+  \node[layer, right=of srv] (app) {\textbf{4. Ứng dụng}\\[3pt]\footnotesize Trang web\\máy tính, điện thoại\\tiện nghi, dự báo\\lời khuyên};
+  \draw[biarr] (dev) -- node[lbl, above]{1-wire\\I2C, GPIO} (esp);
+  \draw[biarr] (esp) -- node[lbl, above]{MQTT\\Wi-Fi :1883} (srv);
+  \draw[biarr] (srv) -- node[lbl, above]{WebSocket\\:9001} (app);
+  \node[plan, below=0.9cm of srv, minimum height=1.1cm] (hist) {\footnotesize ingest $\to$ RabbitMQ\\writer $\to$ InfluxDB};
+  \node[plan, below=0.9cm of app, minimum height=1.1cm] (graf) {\footnotesize Grafana\\(lịch sử)};
+  \draw[arr, dashed] (srv) -- (hist);
+  \draw[arr, dashed] (hist) -- (graf);
+  \node[lbl, below=0.15cm of hist, xshift=2.3cm] {nét đứt: đã thiết kế, chưa hiện thực};
+\end{tikzpicture}
