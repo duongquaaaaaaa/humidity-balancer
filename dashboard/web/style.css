@@ -231,6 +231,15 @@ button.ghost { background: transparent; padding: 4px 10px; font-size: 13px; }
 .legend i { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 5px; }
 .lg-line { border-top: 2px solid var(--text); }
 .lg-dash { border-top: 2px dashed var(--warn); }
+.lg-dash.s1 { border-top-color: var(--accent); }
+.lg-dash.s2 { border-top-color: var(--ok); }
+.chart .pred.s1 { stroke: var(--accent); }
+.chart .pred.s2 { stroke: var(--ok); }
+.chart .ev { fill: var(--card, #fff); stroke-width: 2; }
+.chart .ev.mist { stroke: var(--accent); }
+.chart .ev.dehum { stroke: var(--ok); }
+.chart .evlabel { font-size: 11px; fill: var(--muted); }
+.fc-model { margin-top: -2px; }
 .lg-band { height: 10px !important; background: var(--warn); opacity: .25; }
 .lg-ok { height: 10px !important; background: var(--band-ok); }
 @media (max-width: 640px) {

@@ -531,6 +531,21 @@ const HALF_LIFE_MS = 10 * 60e3; // điểm mới nặng ký hơn
 const MIN_SPAN_MS = 3 * 60e3;  // cần ít nhất 3 phút số liệu
 const VIEW_PAST_MS = 60 * 60e3;
 const VIEW_FUTURE_MS = 60 * 60e3;
+
+// Mô hình theo trạng thái máy: mỗi trạng thái (0 tắt, 1 phun sương, 2 hút ẩm)
+// có một tốc độ đổi RH riêng, đo từ lịch sử; mô phỏng từng phút tới trước theo
+// đúng luật bật tắt của ESP32 (bản esp32dev).
+const SIM_STEP_MIN = 1;
+const SIM_HORIZON_MIN = 120;          // mô phỏng 2 giờ, hiển thị 60 phút
+const SEG_MIN_MS = 8 * 60e3;          // chỉ học từ đoạn chạy liên tục ≥ 8 phút
+const SEG_SKIP_MS = 3 * 60e3;         // bỏ 3 phút đầu mỗi đoạn (máy chưa có tác dụng)
+const LIVE_MIN_MS = 5 * 60e3;         // trạng thái hiện tại kéo dài ≥ 5 phút mới dùng xu hướng trực tiếp
+// Giá trị mặc định khi chưa đủ lịch sử (%RH mỗi giờ) và độ bất định của chúng
+const PRIOR_RATE = { 0: 0, 1: 6, 2: -6 };
+const PRIOR_SE = 4;
+// Thời gian tối thiểu của firmware esp32dev (phút)
+const FW = { mistMinOn: 1, mistMinOff: 1, dehumMinOn: 5, dehumMinOff: 3, lockout: 1, hardMist: 70, hardDehum: 30 };
+const STATE_NAME = { 0: "tắt máy", 1: "phun sương", 2: "hút ẩm" };
 const histKey = (id) => STORE + ":hist:" + id;
 const histCache = new Map();
 let histSaveTimer = null;
@@ -587,8 +602,8 @@ function compactHistory(h, now) {
 }
 
 // Hồi quy tuyến tính có trọng số mũ: rh ≈ a + b·(t − now)
-function fitTrend(h, now) {
-  const pts = h.filter((p) => now - p[0] <= FIT_MS);
+function fitTrend(h, now, since = 0) {
+  const pts = h.filter((p) => now - p[0] <= FIT_MS && p[0] >= since);
   if (pts.length < 6 || pts[pts.length - 1][0] - pts[0][0] < MIN_SPAN_MS) return null;
   let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
   for (const [t, y] of pts) {
@@ -615,17 +630,136 @@ function fitTrend(h, now) {
   return { a, b, sigma, slopeSe, n: pts.length };
 }
 
-function predictAt(fit, minutes) {
-  const y = fit.a + fit.b * minutes;
-  const err = Math.sqrt(fit.sigma ** 2 + (fit.slopeSe * minutes) ** 2);
-  return { y: Math.max(0, Math.min(100, y)), err };
+// Tốc độ đổi RH (%/giờ) của từng trạng thái máy, học từ toàn bộ lịch sử (≤ 7 ngày)
+function learnRates(h) {
+  const out = {};
+  const groups = { 0: [], 1: [], 2: [] };
+  let seg = null;
+  const close = () => {
+    if (!seg) return;
+    const len = seg.pts[seg.pts.length - 1][0] - seg.pts[0][0];
+    if (len >= SEG_MIN_MS && groups[seg.key]) {
+      const body = seg.pts.filter((p) => p[0] - seg.pts[0][0] >= SEG_SKIP_MS);
+      const k = slopePerHour(body);
+      if (k != null) groups[seg.key].push({ k, w: len });
+    }
+    seg = null;
+  };
+  for (let i = 0; i < h.length; i++) {
+    const p = h[i], key = (p[3] || 0) & 3;
+    const gap = i && p[0] - h[i - 1][0] > 2 * BUCKET_MS;
+    if (!seg || seg.key !== key || gap) { close(); seg = { key, pts: [] }; }
+    seg.pts.push(p);
+  }
+  close();
+  for (const key of [0, 1, 2]) {
+    const g = groups[key];
+    const W = g.reduce((a, x) => a + x.w, 0);
+    if (!g.length || W < SEG_MIN_MS) { out[key] = { k: PRIOR_RATE[key], se: PRIOR_SE, hours: 0, prior: true }; continue; }
+    const k = g.reduce((a, x) => a + x.k * x.w, 0) / W;
+    const sd = g.length > 1 ? Math.sqrt(g.reduce((a, x) => a + x.w * (x.k - k) ** 2, 0) / W) : 2;
+    out[key] = { k, se: Math.max(1, sd / Math.sqrt(g.length)), hours: W / 3600e3, prior: false };
+  }
+  return out;
 }
 
-function minutesToCross(fit, level) {
-  if (Math.abs(fit.b) < 1e-4) return null;
-  const m = (level - fit.a) / fit.b;
-  return m > 0 ? m : null;
+function slopePerHour(pts) {
+  if (pts.length < 4) return null;
+  const t0 = pts[0][0];
+  let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const [t, y] of pts) {
+    const x = (t - t0) / 3600e3;
+    n++; sx += x; sy += y; sxx += x * x; sxy += x * y;
+  }
+  const den = n * sxx - sx * sx;
+  return Math.abs(den) < 1e-12 ? null : (n * sxy - sx * sy) / den;
 }
+
+// Mốc trạng thái máy hiện tại bắt đầu, và lần đổi gần nhất của từng máy
+function stateTimes(h, now) {
+  const last = { mist: null, dehum: null };
+  let since = h.length ? h[0][0] : now;
+  for (let i = h.length - 1; i > 0; i--) {
+    const a = (h[i][3] || 0) & 3, b = (h[i - 1][3] || 0) & 3;
+    if (a === b) continue;
+    if (since === h[0][0]) since = h[i][0];
+    if (last.mist == null && (a & 1) !== (b & 1)) last.mist = h[i][0];
+    if (last.dehum == null && (a & 2) !== (b & 2)) last.dehum = h[i][0];
+    if (last.mist != null && last.dehum != null) break;
+  }
+  return { since, last };
+}
+
+// Mô phỏng RH từng phút tới trước theo luật điều khiển của ESP32
+function simulate(h, st, now, th) {
+  const pts = h.filter((p) => now - p[0] <= FIT_MS);
+  if (pts.length < 6 || pts[pts.length - 1][0] - pts[0][0] < MIN_SPAN_MS) return null;
+
+  const rates = learnRates(h);
+  const { since, last } = stateTimes(h, now);
+  const state0 = (st.mist ? 1 : 0) | (st.dehum ? 2 : 0);
+
+  // Xu hướng trực tiếp của trạng thái hiện tại (chỉ từ lúc trạng thái bắt đầu)
+  // Lịch sử có thể chưa kịp ghi trạng thái mới (status về trước telemetry)
+  const histState = h.length ? (h[h.length - 1][3] || 0) & 3 : state0;
+  const live = histState === state0 && now - since >= LIVE_MIN_MS ? fitTrend(h, now, since) : null;
+  const all = fitTrend(h, now);
+  const rh0 = (live || all).a;
+  const sigma = (live || all).sigma;
+
+  // Điều kiện phòng lúc này khác lịch sử bao nhiêu: áp độ lệch cho mọi trạng thái
+  let offset = 0, liveUsed = false;
+  if (live && rates[state0]) {
+    offset = live.b * 60 - rates[state0].k;
+    liveUsed = true;
+  } else if (!live && histState === state0 && rates[state0].prior) {
+    offset = all.b * 60 - rates[state0].k;   // chưa có gì tốt hơn xu hướng 30 phút
+  }
+  const rate = (s) => (rates[s].k + offset) / 60;                     // %/phút
+  const se = (s) => (s === state0 && liveUsed ? live.slopeSe * 60 : rates[s].se) / 60;
+
+  const auto = st.mode === "auto" && st.fsm !== "FAULT" && st.fsm !== "BOOT_DELAY";
+  const frozen = st.fsm === "FAULT" || st.fsm === "BOOT_DELAY";
+  let mist = !frozen && !!st.mist, dehum = !frozen && !!st.dehum;
+  const ago = (t) => (t == null ? 1e9 : (now - t) / 60e3);
+  let tMist = -ago(last.mist), tDehum = -ago(last.dehum);   // phút, âm = đã qua
+
+  let y = rh0, drift = 0;
+  const path = [{ m: 0, y, err: sigma, s: (mist ? 1 : 0) | (dehum ? 2 : 0) }];
+  const events = [];
+  for (let m = SIM_STEP_MIN; m <= SIM_HORIZON_MIN; m += SIM_STEP_MIN) {
+    const s = (mist ? 1 : 0) | (dehum ? 2 : 0);
+    y += rate(s) * SIM_STEP_MIN;
+    drift += se(s) * SIM_STEP_MIN;
+    y = Math.max(0, Math.min(100, y));
+    const set = (dev, on, why) => {
+      if (dev === "mist") { mist = on; tMist = m; } else { dehum = on; tDehum = m; }
+      events.push({ m, dev, on, why, y });
+    };
+    // Giới hạn cứng: mọi chế độ
+    if (mist && y >= FW.hardMist) set("mist", false, "RH chạm 70%, giới hạn an toàn");
+    if (dehum && y <= FW.hardDehum) set("dehum", false, "RH chạm 30%, giới hạn an toàn");
+    if (auto) {
+      if (mist && y >= th.target && m - tMist >= FW.mistMinOn) set("mist", false, `RH lên ${th.target}%`);
+      if (dehum && y <= th.target && m - tDehum >= FW.dehumMinOn) set("dehum", false, `RH về ${th.target}%`);
+      if (!mist && !dehum) {
+        if (y < th.low && m - tMist >= FW.mistMinOff && m - tDehum >= FW.lockout) set("mist", true, `RH dưới ${th.low}%`);
+        else if (y > th.high && m - tDehum >= FW.dehumMinOff && m - tMist >= FW.lockout) set("dehum", true, `RH vượt ${th.high}%`);
+      }
+    }
+    path.push({ m, y, err: Math.sqrt(sigma ** 2 + drift ** 2), s: (mist ? 1 : 0) | (dehum ? 2 : 0) });
+  }
+  return { path, events, rates, state0, offset, liveUsed, auto, rh0, sinceMin: (now - since) / 60e3 };
+}
+
+// Xác suất phân phối chuẩn
+function normCdf(z) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+  return z >= 0 ? (1 + e) / 2 : (1 - e) / 2;
+}
+
+function at(sim, m) { return sim.path[Math.min(sim.path.length - 1, Math.round(m / SIM_STEP_MIN))]; }
 
 function fmtDur(m) {
   if (m < 1) return "chưa tới 1 phút";
@@ -686,71 +820,65 @@ function fmtRateHr(k) { return `${k >= 0 ? "+" : "−"}${Math.abs(k).toFixed(1)}
 function renderForecast(d, st) {
   const now = Date.now();
   const h = selected ? getHistory(selected) : [];
-  const fit = fitTrend(h, now);
   const th = st.threshold || { low: 40, target: 45, high: 50 };
+  const sim = simulate(h, st, now, th);
   const msg = $("fcMsg");
   msg.className = "fc-msg";
 
-  if (!fit) {
+  if (!sim) {
     const span = h.length ? Math.round((now - h[0][0]) / 60e3) : 0;
     ["fc15", "fc30", "fc60"].forEach((id) => { $(id).textContent = "--"; });
     $("fcTrend").textContent = "";
+    $("fcModel").textContent = "";
     msg.textContent = `Đang thu thập số liệu (${h.length} điểm, ${span} phút). Cần ít nhất 3 phút để dự báo.`;
     drawChart(h, null, th, now);
     return;
   }
 
   for (const m of [15, 30, 60]) {
-    const p = predictAt(fit, m);
+    const p = at(sim, m);
     $("fc" + m).innerHTML = `${p.y.toFixed(1)}%<small>±${p.err.toFixed(1)}</small>`;
   }
-  const perHour = fit.b * 60;
+  const perHour = (sim.rates[sim.state0].k + sim.offset);
   const arrow = perHour > 0.5 ? "↗ đang tăng" : perHour < -0.5 ? "↘ đang giảm" : "→ ổn định";
-  $("fcTrend").textContent = `${arrow} · ${perHour >= 0 ? "+" : ""}${perHour.toFixed(1)}%/giờ`;
+  $("fcTrend").textContent = `${arrow} · ${fmtRateHr(perHour)}`;
 
-  // Nhận định: ngưỡng nào sẽ chạm trong 60 phút tới
-  const cur = fit.a;
+  // Nhận định từ các sự kiện bật tắt mô phỏng trong 60 phút
   const notes = [];
-  const auto = st.mode === "auto";
-  if (st.fsm === "DEHUMIDIFYING") {
-    const m = minutesToCross(fit, th.target);
-    notes.push(m != null && m <= 120
-      ? `Máy hút ẩm đang chạy; RH về điểm đích ${th.target}% sau ${fmtDur(m)}.`
-      : fit.b >= 0 ? "Máy hút ẩm đang chạy nhưng RH chưa giảm." : `Máy hút ẩm đang chạy; RH giảm chậm, chưa tới ${th.target}% trong 2 giờ.`);
-  } else if (st.fsm === "HUMIDIFYING") {
-    const m = minutesToCross(fit, th.target);
-    notes.push(m != null && m <= 120
-      ? `Máy phun sương đang chạy; RH lên điểm đích ${th.target}% sau ${fmtDur(m)}.`
-      : fit.b <= 0 ? "Máy phun sương đang chạy nhưng RH chưa tăng." : `Máy phun sương đang chạy; RH tăng chậm, chưa tới ${th.target}% trong 2 giờ.`);
-  } else if (fit.b > 0 && cur < th.high) {
-    const m = minutesToCross(fit, th.high);
-    if (m != null && m <= 60) {
-      notes.push(`RH sẽ vượt ${th.high}% sau ${fmtDur(m)}` + (auto ? " → máy hút ẩm sẽ tự bật." : "."));
-      msg.classList.add("warn");
-    }
-  } else if (fit.b < 0 && cur > th.low) {
-    const m = minutesToCross(fit, th.low);
-    if (m != null && m <= 60) {
-      notes.push(`RH sẽ xuống dưới ${th.low}% sau ${fmtDur(m)}` + (auto ? " → máy phun sương sẽ tự bật." : "."));
-      msg.classList.add("warn");
-    }
+  const name = { mist: "Máy phun sương", dehum: "Máy hút ẩm" };
+  const ev = sim.events.filter((e) => e.m <= 60);
+  for (const e of ev.slice(0, 3)) {
+    notes.push(`${name[e.dev]} dự kiến tự ${e.on ? "bật" : "tắt"} sau ${fmtDur(e.m)} (${e.why}).`);
   }
-  const p70 = minutesToCross(fit, 70);
-  if (fit.b > 0 && p70 != null && p70 <= 60) {
-    notes.push(`Cảnh báo: có thể chạm 70% (nguy cơ nấm mốc) sau ${fmtDur(p70)}.`);
-    msg.classList.add("warn");
+  if (!ev.length) {
+    const p60 = at(sim, 60);
+    if (sim.state0 === 2) notes.push(`Máy hút ẩm đang chạy; RH khoảng ${p60.y.toFixed(0)}% sau 60 phút, chưa về ${th.target}%.`);
+    else if (sim.state0 === 1) notes.push(`Máy phun sương đang chạy; RH khoảng ${p60.y.toFixed(0)}% sau 60 phút, chưa lên ${th.target}%.`);
   }
-  if (!notes.length) {
-    notes.push(cur >= th.low && cur <= th.high
-      ? `RH dự kiến vẫn trong dải ${th.low}–${th.high}% trong 60 phút tới.`
-      : "Chưa thấy RH chạm ngưỡng nào trong 60 phút tới.");
-    msg.classList.add("ok");
-  }
+  if (!sim.auto && (st.mist || st.dehum)) notes.push("Chế độ Manual: dự báo giả định máy giữ nguyên trạng thái.");
+
+  // Xác suất: RH trong dải sau 60 phút, và chạm 70% trong 60 phút
+  const p60 = at(sim, 60);
+  const pBand = normCdf((th.high - p60.y) / p60.err) - normCdf((th.low - p60.y) / p60.err);
+  let p70 = 0;
+  for (const p of sim.path) if (p.m <= 60) p70 = Math.max(p70, 1 - normCdf((70 - p.y) / p.err));
+  notes.push(`Khả năng RH trong dải ${th.low}–${th.high}% sau 60 phút: ${Math.round(pBand * 100)}%.`);
+  if (p70 >= 0.05) { notes.push(`Khả năng chạm 70% (nấm mốc) trong 60 phút: ${Math.round(p70 * 100)}%.`); msg.classList.add("warn"); }
+  else if (pBand >= 0.7) msg.classList.add("ok");
+  else if (pBand < 0.4) msg.classList.add("warn");
   msg.textContent = notes.join(" ");
-  drawChart(h, fit, th, now);
+
+  // Tốc độ mô hình đang dùng
+  const r = sim.rates;
+  const src = (s) => (s === sim.state0 && sim.liveUsed ? "trực tiếp" : r[s].prior ? "mặc định" : `${r[s].hours.toFixed(1)} giờ lịch sử`);
+  const val = (s) => fmtRateHr(r[s].k + sim.offset);
+  $("fcModel").textContent = [0, 1, 2].map((s) => `${STATE_NAME[s]} ${val(s)} (${src(s)})`).join(" · ")
+    + (Math.abs(sim.offset) >= 0.5 ? ` · đã chỉnh ${fmtRateHr(sim.offset)} theo điều kiện phòng hiện tại` : "");
+
+  drawChart(h, sim, th, now);
 }
 
-function drawChart(h, fit, th, now) {
+function drawChart(h, sim, th, now) {
   const svg = $("chart");
   // vẽ theo đúng kích thước hiển thị để chữ không bị kéo giãn
   const W = Math.max(280, Math.round(svg.clientWidth || 600));
@@ -761,11 +889,8 @@ function drawChart(h, fit, th, now) {
   const past = h.filter((p) => p[0] >= t0);
 
   const ys = past.map((p) => p[1]).concat([th.low, th.high]);
-  let preds = [];
-  if (fit) {
-    for (let m = 0; m <= VIEW_FUTURE_MS / 60e3; m += 5) preds.push({ m, ...predictAt(fit, m) });
-    preds.forEach((p) => ys.push(p.y + p.err, p.y - p.err));
-  }
+  const preds = sim ? sim.path.filter((p) => p.m <= VIEW_FUTURE_MS / 60e3) : [];
+  preds.forEach((p) => ys.push(p.y + p.err, p.y - p.err));
   let lo = Math.floor(Math.min(...ys) / 5) * 5 - 5, hi = Math.ceil(Math.max(...ys) / 5) * 5 + 5;
   lo = Math.max(0, lo); hi = Math.min(100, hi);
   if (hi - lo < 15) { hi = Math.min(100, lo + 15); }
@@ -788,11 +913,27 @@ function drawChart(h, fit, th, now) {
   }
   out += `<line class="now" x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${H - B}"/>`;
 
-  if (fit) {
+  if (sim) {
     const upper = preds.map((p) => [X(now + p.m * 60e3), Y(Math.min(100, p.y + p.err))]);
     const lower = preds.map((p) => [X(now + p.m * 60e3), Y(Math.max(0, p.y - p.err))]).reverse();
     out += `<polygon class="ci" points="${pts(upper.concat(lower))}"/>`;
-    out += `<polyline class="pred" points="${pts(preds.map((p) => [X(now + p.m * 60e3), Y(p.y)]))}"/>`;
+    // tô màu đường dự báo theo trạng thái máy
+    // đoạn từ điểm i-1 tới i chạy ở trạng thái preds[i-1].s
+    let key = preds[0].s, run = [preds[0]];
+    const flushRun = () => {
+      if (run.length > 1) out += `<polyline class="pred s${key}" points="${pts(run.map((p) => [X(now + p.m * 60e3), Y(p.y)]))}"/>`;
+    };
+    for (let i = 1; i < preds.length; i++) {
+      if (preds[i - 1].s !== key) { flushRun(); key = preds[i - 1].s; run = [preds[i - 1]]; }
+      run.push(preds[i]);
+    }
+    flushRun();
+    for (const e of sim.events.filter((e) => e.m <= VIEW_FUTURE_MS / 60e3)) {
+      const x = X(now + e.m * 60e3), yy = Y(e.y);
+      const label = (e.dev === "mist" ? "phun sương " : "hút ẩm ") + (e.on ? "bật" : "tắt");
+      out += `<circle class="ev ${e.dev}" cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" r="4"/>`;
+      out += `<text class="evlabel" x="${x.toFixed(1)}" y="${(yy - 8).toFixed(1)}" text-anchor="middle">${label}</text>`;
+    }
   }
   if (past.length > 1) out += `<polyline class="hist" points="${pts(past.map(([t, v]) => [X(t), Y(v)]))}"/>`;
   else if (past.length === 1) out += `<circle cx="${X(past[0][0])}" cy="${Y(past[0][1])}" r="3" fill="currentColor"/>`;

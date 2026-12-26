@@ -253,21 +253,27 @@ static void writeOutput(uint8_t pin, bool on) {
 static Actuator& otherOf(Actuator& a) { return (&a == &mist) ? dehum : mist; }
 
 // Returns nullptr if the appliance may be switched ON, otherwise the reason.
-static const char* onBlocker(Actuator& a, uint32_t now) {
+// manual = true (a Manual command) skips the timing rules except the
+// dehumidifier min OFF, which protects the compressor. Interlock, hard limits
+// and readiness always apply.
+static const char* onBlocker(Actuator& a, uint32_t now, bool manual) {
   Actuator& o = otherOf(a);
   if (fsm == FSM_FAULT) return "controller in FAULT";
   if (fsm == FSM_BOOT_DELAY || !haveReading) return "not ready (no valid reading yet)";
   if (o.on) return "interlock: other appliance is on";
   if (&a == &mist && rh >= HARD_MIST_OFF_RH) return "hard limit: RH too high for mist";
   if (&a == &dehum && rh <= HARD_DEHUM_OFF_RH) return "hard limit: RH too low for dehumidifier";
+  if (&a == &dehum && a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs))
+    return "dehumidifier min OFF time not elapsed (compressor protection)";
+  if (manual) return nullptr;
   if (a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs)) return "minimum off time not reached";
   if (o.everChanged && !elapsed(now, o.lastChangeMs, SWITCH_LOCKOUT_MS)) return "lockout between appliances";
   return nullptr;
 }
 
-static const char* switchOn(Actuator& a, uint32_t now) {
+static const char* switchOn(Actuator& a, uint32_t now, bool manual = false) {
   if (a.on) return nullptr;
-  const char* r = onBlocker(a, now);
+  const char* r = onBlocker(a, now, manual);
   if (r) return r;
   if (otherOf(a).on) return "interlock: other appliance is on";  // final guard
   a.on = true; a.everChanged = true; a.lastChangeMs = now;
@@ -276,7 +282,7 @@ static const char* switchOn(Actuator& a, uint32_t now) {
   return nullptr;
 }
 
-// force = true bypasses the minimum ON time (hard limits, fault).
+// force = true bypasses the minimum ON time (hard limits, fault, Manual OFF).
 static const char* switchOff(Actuator& a, uint32_t now, bool force, const char* why) {
   if (!a.on) return nullptr;
   if (!force && !elapsed(now, a.lastChangeMs, a.minOnMs)) return "minimum on time not reached";
@@ -579,12 +585,12 @@ static const char* cmdApplianceSwitch(JsonDocument& doc, Actuator& a, uint32_t n
     durMs = (uint32_t)dm * 60000UL;
   }
   if (strcmp(st, "on") == 0) {
-    const char* r = switchOn(a, now);
+    const char* r = switchOn(a, now, true);
     if (r) return r;
     startManual(now, durMs);
     return nullptr;
   }
-  return switchOff(a, now, false, "manual command");
+  return switchOff(a, now, true, "manual command");
 }
 
 static const char* applyThresholds(JsonVariantConst src, bool& changed) {

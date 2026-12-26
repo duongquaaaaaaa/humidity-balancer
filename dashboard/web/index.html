@@ -123,14 +123,17 @@
       <div class="metric"><span>60 phút nữa</span><b id="fc60">--</b></div>
     </div>
     <p class="fc-msg" id="fcMsg">Đang thu thập số liệu...</p>
+    <p class="hint fc-model" id="fcModel"></p>
     <svg class="chart" id="chart" viewBox="0 0 600 220" aria-label="Biểu đồ RH và dự báo"></svg>
     <div class="legend">
       <span><i class="lg-line"></i>RH đo được</span>
-      <span><i class="lg-dash"></i>Dự báo</span>
+      <span><i class="lg-dash"></i>Dự báo khi tắt máy</span>
+      <span><i class="lg-dash s1"></i>khi phun sương</span>
+      <span><i class="lg-dash s2"></i>khi hút ẩm</span>
       <span><i class="lg-band"></i>Khoảng tin cậy</span>
       <span><i class="lg-ok"></i>Dải ngưỡng</span>
     </div>
-    <p class="hint">Dự báo ngoại suy xu hướng 30 phút gần nhất (hồi quy tuyến tính có trọng số), giả định máy giữ nguyên trạng thái hiện tại. Lịch sử lưu trên trình duyệt này (tối đa 7 ngày), nên chỉ có khi trang được mở.</p>
+    <p class="hint">Dự báo mô phỏng từng phút theo luật bật tắt của ESP32: mỗi trạng thái máy có tốc độ đổi RH riêng, học từ lịch sử (chưa đủ thì dùng giá trị mặc định), rồi chỉnh theo xu hướng trực tiếp của trạng thái hiện tại. Lịch sử lưu trên trình duyệt này (tối đa 7 ngày), nên chỉ có khi trang được mở.</p>
   </section>
 
   <!-- Phân tích lịch sử -->
@@ -183,7 +186,7 @@
     <label class="inline">Bật tay trong
       <input id="durMin" type="number" min="1" max="240" value="30"> phút, sau đó tự về Auto
     </label>
-    <p class="hint">Liên động, giới hạn an toàn và thời gian chạy/nghỉ tối thiểu vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
+    <p class="hint">Bật tắt tay không phải chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén. Liên động và giới hạn an toàn vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
     <button class="danger" id="resetFaultBtn" hidden>Xóa lỗi (reset_fault)</button>
   </section>
 

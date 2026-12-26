@@ -226,6 +226,7 @@ Bộ điều khiển là một máy trạng thái hữu hạn (Hình~\ref{fig:fs
 \begin{itemize}
   \item Mọi lệnh bật tắt relay đi qua hai hàm \code{switchOn}/\code{switchOff}, nơi kiểm tra liên động, giới hạn cứng, thời gian chạy/nghỉ tối thiểu và thời gian chờ giữa hai máy.
   \item Liên động: chỉ một máy chạy tại một thời điểm, ở cả Auto lẫn Manual.
+  \item Lệnh bật tắt tay ở chế độ Manual bỏ qua thời gian chạy/nghỉ tối thiểu và thời gian chờ giữa hai máy, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén.
   \item Giới hạn cứng ở mọi chế độ: tắt máy phun sương khi RH $\geq$ 70\%, tắt máy hút ẩm khi RH $\leq$ 30\%.
   \item Khởi động: cả hai relay tắt cho tới khi có số đo hợp lệ và hết 30 giây chờ.
   \item Mất số đo hợp lệ 60 giây: tắt cả hai máy và vào \code{FAULT}; chỉ thoát bằng lệnh \code{reset\_fault}.
@@ -376,16 +377,31 @@ Mức tổng điều khiển một khuôn mặt động (Hình~\ref{fig:faces}).
 
 \section{Dự báo độ ẩm}
 
-Trang dự báo RH sau 15, 30 và 60 phút bằng hồi quy tuyến tính có trọng số trên 30 phút số liệu gần nhất; điểm mới nặng ký hơn theo chu kỳ bán rã 10 phút:
-\begin{equation}
-  \widehat{RH}(t) = a + b\,(t - t_0), \qquad w_i = 0{,}5^{\,(t_0 - t_i)/10\ \text{phút}}
-\end{equation}
-trong đó $a$, $b$ cực tiểu hóa $\sum_i w_i \bigl(RH_i - a - b(t_i - t_0)\bigr)^2$. Sai số dự báo cộng độ lệch của số liệu quanh đường xu hướng với sai số của độ dốc, tối thiểu 0,5\% vì DHT11 chỉ đo chẵn 1\%. Từ đường xu hướng, trang đưa ra nhận định như ``RH sẽ vượt 50\% sau khoảng 12 phút $\to$ máy hút ẩm sẽ tự bật'', hoặc cảnh báo khi RH có thể chạm 70\%.
+Một đường xu hướng đơn thuần giả định máy giữ nguyên trạng thái, nên dự báo sai đúng lúc quan trọng nhất: khi RH sắp chạm ngưỡng và máy sắp tự bật. Trang vì vậy dùng \textbf{mô hình theo trạng thái máy}: mỗi trạng thái $s \in \{\text{tắt}, \text{phun sương}, \text{hút ẩm}\}$ có một tốc độ đổi RH riêng $k_s$ (\%/giờ), và trang mô phỏng từng phút tới trước theo đúng luật bật tắt của ESP32.
+
+\begin{enumerate}
+  \item \textbf{Học tốc độ từ lịch sử.} Tách lịch sử (tối đa 7 ngày) thành các đoạn máy giữ nguyên trạng thái từ 8 phút trở lên, bỏ 3 phút đầu mỗi đoạn vì máy chưa kịp có tác dụng, lấy độ dốc hồi quy của từng đoạn rồi trung bình theo độ dài đoạn. Trạng thái chưa có đủ lịch sử dùng giá trị mặc định ($+6$\%/giờ khi phun sương, $-6$\%/giờ khi hút ẩm, $0$ khi tắt) với độ bất định lớn.
+  \item \textbf{Chỉnh theo điều kiện hiện tại.} Nếu trạng thái hiện tại đã kéo dài từ 5 phút, trang tính xu hướng trực tiếp $\hat b$ bằng hồi quy tuyến tính có trọng số (chu kỳ bán rã 10 phút) trên các điểm từ lúc trạng thái bắt đầu. Độ lệch $\delta = \hat b - k_{s_0}$ phản ánh điều kiện phòng lúc này khác lịch sử (cửa mở, nhiều người\dots) và được cộng vào tốc độ của mọi trạng thái.
+  \item \textbf{Mô phỏng.} Với bước $\Delta t = 1$ phút:
+  \begin{equation}
+    RH_{n+1} = RH_n + \frac{k_{s_n} + \delta}{60}\,\Delta t,
+  \end{equation}
+  trong đó trạng thái $s_n$ đổi theo đúng luật của firmware: hysteresis 40/45/50\%, thời gian chạy và nghỉ tối thiểu, thời gian chờ giữa hai máy, giới hạn cứng 70\% và 30\%. Ở chế độ Manual, máy giữ nguyên trạng thái, chỉ giới hạn cứng còn tác dụng.
+  \item \textbf{Độ bất định.} Sai số của tốc độ cộng dồn theo thời gian:
+  \begin{equation}
+    \sigma_n = \sqrt{\sigma_0^2 + \Bigl(\sum_{i<n} \mathrm{se}(k_{s_i})\,\Delta t\Bigr)^2},
+  \end{equation}
+  với $\sigma_0 \geq 0{,}5\%$ vì DHT11 chỉ đo chẵn 1\%. Giả định phân phối chuẩn, trang tính xác suất RH nằm trong dải ngưỡng sau 60 phút và xác suất chạm 70\% trong 60 phút, không cần huấn luyện mô hình phân loại.
+\end{enumerate}
+
+Kết quả là các nhận định như ``Máy hút ẩm dự kiến tự bật sau khoảng 17 phút (RH vượt 50\%)'', và đường dự báo bẻ góc, đổi màu tại các thời điểm máy bật tắt (Hình~\ref{fig:forecast}). Dưới biểu đồ, trang ghi tốc độ đang dùng cho từng trạng thái và nguồn của nó (trực tiếp, từ bao nhiêu giờ lịch sử, hay mặc định).
+
+Nhóm đã cân nhắc các cách khác. Logistic regression là thuật toán phân loại, chỉ cho xác suất có/không, cần nhiều dữ liệu có nhãn và không cho giá trị RH. Mạng nơ-ron (LSTM) cần nhiều dữ liệu hơn hẳn lượng lịch sử có trong trình duyệt và khó giải thích. Mô hình theo trạng thái máy dùng chính luật điều khiển của hệ thống, nên dự báo được thời điểm máy bật tắt và dễ kiểm chứng.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.85\textwidth]{web-forecast.png}
-  \caption{Khối dự báo độ ẩm (lịch sử minh họa)}
+  \caption{Khối dự báo độ ẩm: máy hút ẩm dự kiến tự bật khi RH vượt 50\% (lịch sử minh họa)}
   \label{fig:forecast}
 \end{figure}
 
@@ -482,7 +498,7 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
     \midrule
     Chưa có TLS (8883, WSS) & Dữ liệu và mật khẩu đi không mã hóa; chỉ dùng trong LAN tin cậy & Bật TLS trên Mosquitto, firmware dùng \code{WiFiClientSecure} và nạp chứng chỉ CA \\
     Lịch sử lưu trong trình duyệt & Chỉ ghi khi trang đang mở, mỗi trình duyệt một bản & Ingest $\to$ RabbitMQ $\to$ writer $\to$ InfluxDB và Grafana như kiến trúc đã thiết kế \\
-    Dự báo là ngoại suy tuyến tính & Không biết trước lúc máy tự bật tắt, không dùng thời tiết bên ngoài & Mô hình có trạng thái máy, dữ liệu nhiều ngày, độ ẩm ngoài trời \\
+    Dự báo giả định tốc độ mỗi trạng thái không đổi & Không biết trước thay đổi đột ngột (mở cửa, mưa), không dùng thời tiết bên ngoài & Mô hình ARX có độ ẩm ngoài trời, học tốc độ theo giờ trong ngày \\
     DHT11 sai số $\pm$5\% RH, phân giải 1\% & Số đo thô, dự báo có sai số tối thiểu 0,5\% & Đổi sang DHT22 hoặc SHT31; hiệu chỉnh với ẩm kế tham chiếu \\
     Chưa thử với tải thật & Chưa đo được tốc độ thay đổi RH thật của phòng & Lắp máy phun sương, máy hút ẩm, chạy thử nhiều ngày \\
     Liên động chỉ bằng phần mềm & Hai tải khác nguồn (12 V và 220 V) & Máy hút ẩm 12 V Peltier để thêm liên động bằng dây \\
@@ -495,7 +511,7 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
 
 Nhóm đã xây dựng một hệ thống cân bằng độ ẩm chạy trên ESP32 thật, tự giữ RH trong dải 40--50\% cả khi mất mạng, được giám sát và điều khiển qua broker MQTT riêng có xác thực và phân quyền. An toàn được đặt trong firmware chứ không phụ thuộc người dùng: liên động, giới hạn cứng, bảo vệ máy nén và trạng thái lỗi.
 
-Trang web biến số đo thành thông tin dễ hiểu: mức tiện nghi theo các chuẩn ASHRAE, WHO, NWS và NOAA, dự báo RH 60 phút tới và lời khuyên từ lịch sử. Quá trình tích hợp cũng phát hiện và sửa một lỗi thời gian trong firmware vốn khiến chế độ Manual không giữ được.
+Trang web biến số đo thành thông tin dễ hiểu: mức tiện nghi theo các chuẩn ASHRAE, WHO, NWS và NOAA, dự báo RH 60 phút tới bằng mô hình theo trạng thái máy, và lời khuyên từ lịch sử. Quá trình tích hợp cũng phát hiện và sửa một lỗi thời gian trong firmware vốn khiến chế độ Manual không giữ được.
 
 Bước tiếp theo là lắp tải thật, bật TLS và đưa lịch sử lên máy chủ (InfluxDB, Grafana) để phân tích nhiều ngày.
 

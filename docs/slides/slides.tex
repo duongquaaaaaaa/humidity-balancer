@@ -294,16 +294,15 @@
     \includegraphics[width=\linewidth]{web-forecast.png}
     \column{0.4\textwidth}
     \small
-    Hồi quy tuyến tính có trọng số trên 30 phút gần nhất:
+    \textbf{Mô hình theo trạng thái máy}
     \[
-      \widehat{RH}(t) = a + b\,(t - t_0)
-    \]
-    \[
-      w_i = 0{,}5^{\,(t_0 - t_i)/10\ \text{ph}}
+      RH_{n+1} = RH_n + \tfrac{k_{s_n} + \delta}{60}\,\Delta t
     \]
     \begin{itemize}\footnotesize
-      \item Khoảng sai số $\geq$ 0,5\% (DHT11 đo chẵn 1\%)
-      \item ``RH vượt 50\% sau 12 phút $\to$ máy hút ẩm sẽ bật''
+      \item $k_s$: tốc độ mỗi trạng thái, học từ lịch sử
+      \item $\delta$: chỉnh theo xu hướng lúc này
+      \item $s_n$ theo luật ESP32 $\Rightarrow$ biết lúc máy bật tắt
+      \item Xác suất trong dải, chạm 70\%
     \end{itemize}
   \end{columns}
 \end{frame}
@@ -398,7 +397,7 @@ controlStep(now);
     \midrule
     Chưa có TLS & TLS trên Mosquitto, \code{WiFiClientSecure} + CA \\
     Lịch sử chỉ trong trình duyệt & ingest $\to$ RabbitMQ $\to$ InfluxDB, Grafana \\
-    Dự báo tuyến tính & thêm trạng thái máy, dữ liệu nhiều ngày, thời tiết ngoài trời \\
+    Dự báo chưa biết thời tiết & thêm độ ẩm ngoài trời (ARX), học theo giờ trong ngày \\
     DHT11 $\pm$5\% RH & DHT22 / SHT31, hiệu chỉnh với ẩm kế \\
     Chưa thử với tải thật & lắp máy phun sương, máy hút ẩm, chạy nhiều ngày \\
     \bottomrule
