@@ -542,7 +542,7 @@ const VIEW_FUTURE_MS = 60 * 60e3;
 
 // Mô hình theo trạng thái máy: mỗi trạng thái (0 tắt, 1 phun sương, 2 hút ẩm)
 // có một tốc độ đổi RH riêng, đo từ lịch sử; mô phỏng từng phút tới trước theo
-// đúng luật bật tắt của ESP32 (bản esp32dev).
+// đúng luật bật tắt của ESP32, với bộ định thời của bản firmware đang chạy.
 const SIM_STEP_MIN = 1;
 const SIM_HORIZON_MIN = 120;          // mô phỏng 2 giờ, hiển thị 60 phút
 const SEG_MIN_MS = 8 * 60e3;          // chỉ học từ đoạn chạy liên tục ≥ 8 phút
@@ -551,8 +551,11 @@ const LIVE_MIN_MS = 5 * 60e3;         // trạng thái hiện tại kéo dài �
 // Giá trị mặc định khi chưa đủ lịch sử (%RH mỗi giờ) và độ bất định của chúng
 const PRIOR_RATE = { 0: 0, 1: 6, 2: -6 };
 const PRIOR_SE = 4;
-// Thời gian tối thiểu của firmware esp32dev (phút)
-const FW = { mistMinOn: 1, mistMinOff: 1, dehumMinOn: 5, dehumMinOff: 3, lockout: 1, hardMist: 70, hardDehum: 30 };
+// Luật của firmware: giới hạn cứng (%RH) và thời gian tối thiểu (phút).
+// meta.sim_timers = true khi ESP32 chạy bản bench/wokwi (bộ định thời rút ngắn).
+const FW = { hardMist: 70, hardDehum: 30 };
+const FW_TIMERS = { mistMinOn: 1, mistMinOff: 1, dehumMinOn: 5, dehumMinOff: 3, lockout: 1 };
+const FW_TIMERS_SHORT = { mistMinOn: 10 / 60, mistMinOff: 10 / 60, dehumMinOn: 10 / 60, dehumMinOff: 10 / 60, lockout: 5 / 60 };
 const STATE_NAME = { 0: "tắt máy", 1: "phun sương", 2: "hút ẩm" };
 const histKey = (id) => STORE + ":hist:" + id;
 const histCache = new Map();
@@ -699,7 +702,7 @@ function stateTimes(h, now) {
 }
 
 // Mô phỏng RH từng phút tới trước theo luật điều khiển của ESP32
-function simulate(h, st, now, th) {
+function simulate(h, st, now, th, timers) {
   const pts = h.filter((p) => now - p[0] <= FIT_MS);
   if (pts.length < 6 || pts[pts.length - 1][0] - pts[0][0] < MIN_SPAN_MS) return null;
 
@@ -748,11 +751,11 @@ function simulate(h, st, now, th) {
     if (mist && y >= FW.hardMist) set("mist", false, "RH chạm 70%, giới hạn an toàn");
     if (dehum && y <= FW.hardDehum) set("dehum", false, "RH chạm 30%, giới hạn an toàn");
     if (auto) {
-      if (mist && y >= th.target && m - tMist >= FW.mistMinOn) set("mist", false, `RH lên ${th.target}%`);
-      if (dehum && y <= th.target && m - tDehum >= FW.dehumMinOn) set("dehum", false, `RH về ${th.target}%`);
+      if (mist && y >= th.target && m - tMist >= timers.mistMinOn) set("mist", false, `RH lên ${th.target}%`);
+      if (dehum && y <= th.target && m - tDehum >= timers.dehumMinOn) set("dehum", false, `RH về ${th.target}%`);
       if (!mist && !dehum) {
-        if (y < th.low && m - tMist >= FW.mistMinOff && m - tDehum >= FW.lockout) set("mist", true, `RH dưới ${th.low}%`);
-        else if (y > th.high && m - tDehum >= FW.dehumMinOff && m - tMist >= FW.lockout) set("dehum", true, `RH vượt ${th.high}%`);
+        if (y < th.low && m - tMist >= timers.mistMinOff && m - tDehum >= timers.lockout) set("mist", true, `RH dưới ${th.low}%`);
+        else if (y > th.high && m - tDehum >= timers.dehumMinOff && m - tMist >= timers.lockout) set("dehum", true, `RH vượt ${th.high}%`);
       }
     }
     path.push({ m, y, err: Math.sqrt(sigma ** 2 + drift ** 2), s: (mist ? 1 : 0) | (dehum ? 2 : 0) });
@@ -829,7 +832,8 @@ function renderForecast(d, st) {
   const now = Date.now();
   const h = selected ? getHistory(selected) : [];
   const th = st.threshold || { low: 40, target: 45, high: 50 };
-  const sim = simulate(h, st, now, th);
+  const timers = d.meta && d.meta.sim_timers ? FW_TIMERS_SHORT : FW_TIMERS;
+  const sim = simulate(h, st, now, th, timers);
   const msg = $("fcMsg");
   msg.className = "fc-msg";
 
