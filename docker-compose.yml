@@ -8,7 +8,9 @@ services:
       - "1883:1883" # MQTT cho ESP32 (qua Wi-Fi/LAN) và MQTTX
       - "9001:9001" # MQTT qua WebSocket cho dashboard trên trình duyệt
     volumes:
-      - ./server/mosquitto/config:/mosquitto/config
+      # Chỉ đọc: broker bị chiếm quyền cũng không sửa được cấu hình, ACL, passwd.
+      # Các tệp thuộc user mosquitto (1883) như Mosquitto yêu cầu; sửa bằng sudo.
+      - ./server/mosquitto/config:/mosquitto/config:ro
       - mosquitto-data:/mosquitto/data
       - mosquitto-log:/mosquitto/log
 

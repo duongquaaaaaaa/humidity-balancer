@@ -9,7 +9,7 @@ ESP32 + DHT11 (hoặc DHT22) + OLED SSD1306 + relay 2 kênh (máy phun sương 1
 2. `File > Open Folder...` rồi mở thư mục này. PlatformIO tự tải toolchain và thư viện.
 3. Chép `include/secrets.h.example` thành `include/secrets.h` (không commit) và sửa:
    - `WIFI_SSID`, `WIFI_PASS`: WiFi 2.4 GHz. Nếu để `YOUR_WIFI_SSID` thì thiết bị chạy offline, vẫn tự điều khiển được.
-   - `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS`: broker riêng trong mạng LAN, xem [`server/mosquitto/README.md`](../server/mosquitto/README.md). Xóa các dòng này để dùng broker công cộng `broker.hivemq.com`.
+   - `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS`: broker riêng trong mạng LAN, xem [`server/mosquitto/README.md`](../server/mosquitto/README.md). Nếu không đặt `MQTT_HOST`, ESP32 tắt MQTT (vẫn tự điều khiển tại chỗ), không bao giờ tự nối tới broker công cộng.
 4. Trong `include/config.h`, `DEVICE_ID` phải trùng `MQTT_USER`. Nếu dùng broker công cộng thì đặt tên riêng, vì ai cũng thấy.
 
 ## 2. Nạp vào ESP32
@@ -58,8 +58,8 @@ Máy hút ẩm: relay 2 (COM2/NO2) đóng ngắt nguồn của máy hút ẩm. X
 
 Mỗi lệnh phải có `cmd_id` mới (lệnh trùng sẽ bị từ chối). Thiết bị trả lời bằng `{"cmd_id":"a2","ok":true}` hoặc `ok:false` kèm `reason`.
 
-Các topic MQTT (`broker.hivemq.com:1883`) đều có dạng `home/humidity/<DEVICE_ID>/...`: `meta`, `telemetry`, `status`, `cmd`, `cmd/ack`, `config`.
-Có thể theo dõi bằng MQTT Explorer hoặc `mosquitto_sub -h broker.hivemq.com -t 'home/humidity/#' -v`.
+Các topic MQTT đều có dạng `home/humidity/<DEVICE_ID>/...`: `meta`, `telemetry`, `status`, `cmd`, `cmd/ack`, `config`.
+Có thể theo dõi bằng MQTT Explorer hoặc `mosquitto_sub` với tài khoản của broker riêng (xem `server/mosquitto/README.md`). Riêng bản mô phỏng Wokwi dùng broker công cộng: `mosquitto_sub -h broker.hivemq.com -t 'home/humidity/#' -v`.
 
 ## 5. Mô phỏng Wokwi trong VS Code (tùy chọn)
 

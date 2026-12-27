@@ -12,7 +12,7 @@
 - Section 4 (devices) and Section 5 (circuit and netlist) are authoritative for hardware.
 - Section 6 (firmware behavior) is authoritative for control logic and must match `src/main.cpp`.
 - Where something is an estimate or unverified, it is marked **[ESTIMATE]** or **[UNVERIFIED]**.
-- **Status:** the firmware (PlatformIO project) compiles and the `bench` build runs on the real ESP32 with sensor, OLED and relay module wired. The mist maker and dehumidifier are **not bought yet**, so nothing has been tested with real loads.
+- **Status:** the firmware (PlatformIO project) compiles and the `bench` build runs on the real ESP32 with sensor, OLED and relay module wired. The dehumidifier is too expensive for the project, so the demo build puts a **mini DC fan on relay 2 as a stand-in**. The fan shows when the firmware switches the dehumidifier, but it does not lower RH. The firmware still treats relay 2 as a dehumidifier (compressor protection timers unchanged). Nothing has been run long-term with loads.
 
 ---
 
@@ -98,7 +98,7 @@ Only the DHT22 price comes from the original proposal; **all other prices are ro
 | # | Item | Qty | Est. price (VND) | Notes |
 | --- | --- | --- | --- | --- |
 | 5 | Ultrasonic mist maker module with driver, 12 V DC | 1 | 80-200k | Check voltage (some are 24 V or 5 V) and current. No water sensor in this design. |
-| 6 | Dedicated dehumidifier (not bought yet) | 1 | [ESTIMATE] | Must **auto-restart when power returns** (mechanical switch or "auto restart" feature), otherwise relay switching cannot turn it on. Check current vs relay rating. |
+| 6 | Dedicated dehumidifier (demo: mini 5-12 V DC fan as a stand-in, too expensive) | 1 | [ESTIMATE] | Must **auto-restart when power returns** (mechanical switch or "auto restart" feature), otherwise relay switching cannot turn it on. Check current vs relay rating. |
 | 7 | 12 V DC adapter, 2 A or more | 1 | 60-120k | Powers the mist maker. Current at least 2x load current. Certified. |
 | 8 | 5 V USB charger, 1 A or more | 1 | 30-50k | Powers the ESP32 (and relay coils via VIN). Reuse a phone charger if available. |
 | 10 | Fuse and holder | 1 | 15-30k | On the live wire at the mains input of the adapters. |
@@ -175,7 +175,7 @@ Strapping pins GPIO 0, 2, 12, 15 are deliberately unused.
 
 ### 5.4 Optional hardware interlock (not implemented in the sketch wiring)
 
-Only possible if both loads share one supply. With a 12 V mist maker and a 220 V dehumidifier the supplies differ, so the interlock is software only. The firmware also enforces this interlock in software.
+Only possible if both loads share one supply. With a 12 V mist maker and a 220 V dehumidifier the supplies differ, so the interlock is software only. With the mini DC fan stand-in both loads are low-voltage DC, so the fan can be fed through relay 1's NC contact to add a wired interlock. The firmware also enforces this interlock in software.
 
 ### 5.5 Signal wiring diagram (text)
 
@@ -279,7 +279,8 @@ The exhaust-fan design needed a periodic check that the fan actually lowered RH,
 
 - Mist maker and dehumidifier are **never ON together** (software interlock in the actuator functions).
 - Hard limits **in every mode including Manual:** mist forced OFF at RH >= 70 %; dehumidifier forced OFF at RH <= 30 %. Starting an appliance is refused if its hard limit is already violated.
-- Minimum ON/OFF times and the lockout between appliances (6.3). Forced OFF (hard limit, fault) bypasses minimum ON.
+- Minimum ON/OFF times and the lockout between appliances (6.3) apply in Auto. Forced OFF (hard limit, fault) bypasses minimum ON.
+- **Manual commands skip the timing rules:** a Manual ON ignores min OFF and the lockout, a Manual OFF ignores min ON. The one exception is the dehumidifier min OFF (compressor protection), which a Manual ON still respects. Interlock, hard limits and readiness still apply.
 - **Manual mode timeout:** default 30 min (`duration_min` 1-240 on an ON command), then returns to Auto.
 - **Sensor trust:** a reading is rejected if invalid, outside 0-100 % RH, or jumps by more than 10 % RH from the previous raw sample. A median-of-3 filter smooths single spikes. No valid reading for 60 s -> both OFF, `FAULT`.
 - **Watchdog:** ESP32 task watchdog (15 s). On reset the relays go to OFF.
@@ -351,7 +352,7 @@ Every command needs a unique `cmd_id`; the last 8 ids are remembered and duplica
 | Calibrate | `{"cmd_id":"a5","cmd":"calibrate","rh_offset":-1.5}` | Within +/-10. Restarts the filter. |
 | Clear fault | `{"cmd_id":"a6","cmd":"reset_fault"}` | Only valid in `FAULT`. |
 
-**Validation rules:** thresholds within 20-80 %; `high - low >= 5`; `low < target < high`; `rh_offset` within +/-10; `state` must be `on`/`off`; manual ON/OFF only in manual mode; reject malformed JSON, missing `cmd_id`/`cmd`, unknown commands, duplicates; reject any request that violates the interlock, hard limits, min timers (including compressor protection), lockout or readiness.
+**Validation rules:** thresholds within 20-80 %; `high - low >= 5`; `low < target < high`; `rh_offset` within +/-10; `state` must be `on`/`off`; manual ON/OFF only in manual mode; reject malformed JSON, missing `cmd_id`/`cmd`, unknown commands, duplicates; reject any request that violates the interlock, hard limits, readiness or the dehumidifier min OFF (compressor protection). Other min timers and the lockout are not checked for Manual commands.
 
 **Acknowledgement:** `{"cmd_id":"a2","ok":true}` or `{"cmd_id":"a2","ok":false,"reason":"low must be at least 5 below high"}`.
 
@@ -359,7 +360,7 @@ Every command needs a unique `cmd_id`; the last 8 ids are remembered and duplica
 
 ## 8. MQTT
 
-Default `DEVICE_ID`: `humidity-ctrl-g12-single-sim` (change to a unique value on a public broker). Simulation broker (and the default when no `include/secrets.h` exists): `broker.hivemq.com:1883`, **no TLS, no authentication**. Real board: `include/secrets.h` (gitignored, from `secrets.h.example`) sets WiFi and the private Mosquitto broker in `server/mosquitto/` (LAN, username = `DEVICE_ID`, per-device ACL, no TLS yet). The `wokwi` build ignores `secrets.h`.
+Default `DEVICE_ID`: `humidity-ctrl-g12-single-sim` (change to a unique value on a public broker). Simulation broker (Wokwi only): `broker.hivemq.com:1883`. A real build without `include/secrets.h` (no `MQTT_HOST`) keeps MQTT disabled and never falls back to the public broker; local control still works., **no TLS, no authentication**. Real board: `include/secrets.h` (gitignored, from `secrets.h.example`) sets WiFi and the private Mosquitto broker in `server/mosquitto/` (LAN, username = `DEVICE_ID`, per-device ACL, no TLS yet). The `wokwi` build ignores `secrets.h`.
 
 | Purpose | Topic | Retained | Notes |
 | --- | --- | --- | --- |
@@ -406,7 +407,7 @@ Run in Wokwi first (short timers), then on hardware (`SIM_TIMERS` = 0).
 | 1 | RH 35 % | Mist ON after boot delay; OFF at RH >= 45 % |
 | 2 | RH 60 % | Dehumidifier ON after boot delay; stays ON (no periodic check); OFF at RH <= 45 % |
 | 3 | Dehumidifier just turned OFF, RH rises above `high` again | Stays OFF until min OFF (3 min real) has passed; OLED shows `Dehum rest` |
-| 4 | Manual, dehum on, then dehum off immediately | OFF refused: minimum on time |
+| 4 | Manual, dehum on, then dehum off immediately; then dehum on again | OFF accepted at once; the second ON is refused: compressor protection (min OFF) |
 | 7 | Manual, RH 72 %, mist on | Refused: hard limit |
 | 8 | Dehum on while mist on | Refused: interlock |
 | 9 | Same `cmd_id` twice | Second rejected as duplicate |

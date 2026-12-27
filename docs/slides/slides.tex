@@ -2,7 +2,8 @@
 %   cd docs/slides && latexmk -xelatex -outdir=build slides.tex
 \documentclass[aspectratio=169,11pt]{beamer}
 
-\usetheme[progressbar=frametitle,numbering=fraction,block=fill]{metropolis}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
 \usepackage{fontspec}
 \usepackage{polyglossia}
 \setdefaultlanguage{vietnamese}
@@ -16,12 +17,6 @@
 \usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
 \input{../common/colors.tex}
 
-\setbeamercolor{frametitle}{bg=hbBlue,fg=white}
-\setbeamercolor{progress bar}{fg=hbOrange,bg=hbLine}
-\setbeamercolor{alerted text}{fg=hbRed}
-\setbeamercolor{example text}{fg=hbGreen}
-\setbeamercolor{block title}{bg=hbTint,fg=hbBlue}
-\setbeamercolor{block body}{bg=hbTint!40}
 
 \newcommand{\code}[1]{\texttt{#1}}
 % Tên thành viên: sửa ở đây là đổi khắp slide
@@ -32,14 +27,18 @@
 \newcommand{\presenter}[1]{%
   \begin{tikzpicture}[remember picture,overlay]
     \node[anchor=south east, font=\scriptsize\sffamily, text=hbGray, inner sep=6pt]
-      at ([xshift=-1.3cm,yshift=1pt]current page.south east) {Trình bày: #1};
+      at ([yshift=0.55cm]current page.south east) {Trình bày: #1};
   \end{tikzpicture}}
 
-\title{Hệ thống cân bằng độ ẩm tự động}
+\title[Humidity Balancer]{Hệ thống cân bằng độ ẩm tự động}
 \subtitle{Humidity Balancer · ESP32 + MQTT + Web}
-\author{Nhóm 12 ``Tam đại con gà'' \\ \small\memberA{} · \memberB{} · \memberC}
-\institute{Đồ án môn Internet of Things}
-\date{Tháng 12/2026}
+\author[Nhóm 12]{Nhóm 12 ``Tam đại con gà'' \\ \small\memberA{} · \memberB{} · \memberC}
+\institute[IoT]{Đồ án môn Internet of Things}
+\date[12/2026]{Tháng 12/2026}
+
+% Trang mở đầu mỗi phần (Madrid không tự tạo như metropolis)
+\AtBeginDocument{\renewcommand{\sectionname}{Phần}}
+\AtBeginSection[]{\begin{frame}\sectionpage\end{frame}}
 
 \begin{document}
 
@@ -55,6 +54,7 @@
       \item Phần cứng
       \item Firmware ESP32
       \item MQTT và broker
+      \item Bảo mật
       \item Trang web điều khiển
       \item Kiểm thử, phân công, kết luận
     \end{enumerate}
@@ -102,7 +102,7 @@
 \section{Kiến trúc hệ thống}
 
 \begin{frame}{Kiến trúc bốn lớp}
-  \presenter{\memberB}
+  \presenter{\memberA}
   \centering
   \resizebox{\textwidth}{!}{\input{../common/architecture.tex}}
   \vspace{4pt}
@@ -124,7 +124,7 @@
       DHT11 (RH, nhiệt độ) & GPIO 4 \\
       OLED SSD1306 I2C & GPIO 21, 22 \\
       Relay 1: phun sương 12 V & GPIO 26 \\
-      Relay 2: máy hút ẩm & GPIO 27 \\
+      Relay 2: hút ẩm (demo: quạt mini) & GPIO 27 \\
       Module relay 5 V & VIN, GND \\
       \bottomrule
     \end{tabular}
@@ -134,7 +134,7 @@
       \begin{itemize}
         \item Tiếp điểm \textbf{NO}: mất điện $\Rightarrow$ tải tắt
         \item Tải không chung GND với ESP32
-        \item 220 V: chỉ ngắt dây pha, relay 10 A
+        \item Quạt mini DC thay máy hút ẩm (máy thật đắt)
         \item Relay ghi mức TẮT trước khi \code{pinMode}
       \end{itemize}
     \end{alertblock}
@@ -226,7 +226,6 @@
       \midrule
       ESP32 & chỉ topic của chính nó (\code{\%u}) \\
       \code{dashboard} & đọc tất cả; ghi \code{cmd}, \code{config} \\
-      \code{ingest} & chỉ đọc dữ liệu thiết bị \\
       \bottomrule
     \end{tabular}
     \column{0.45\textwidth}
@@ -241,6 +240,46 @@
 \end{frame}
 
 % ------------------------------------------------------------------ 6
+% ------------------------------------------------------------------ bảo mật
+\section{Bảo mật}
+
+\begin{frame}{Các lớp bảo vệ}
+  \presenter{\memberB}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    Lớp & Biện pháp \\
+    \midrule
+    Broker & Không cho kết nối ẩn danh; mật khẩu băm PBKDF2-SHA512 \\
+    ACL & ESP32 chỉ chạm topic của nó (\code{\%u}); \code{dashboard} không giả mạo được số đo \\
+    Bí mật & \code{secrets.h}, \code{passwd} nằm ngoài Git; script hỏi mật khẩu trực tiếp \\
+    Firmware & Kiểm tra mọi lệnh, chống lặp \code{cmd\_id}; thiếu \code{secrets.h} thì tắt MQTT \\
+    Trang web & Không backend; hiển thị dạng văn bản; mật khẩu chỉ trong \code{sessionStorage} \\
+    Triển khai & Cấu hình broker và trang web gắn chỉ đọc \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{6pt}
+  \footnotesize Đã thử: không tài khoản và sai mật khẩu bị từ chối; \code{dashboard} giả số đo bị broker bỏ qua.
+\end{frame}
+
+\begin{frame}{Rủi ro còn lại}
+  \presenter{\memberB}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    Rủi ro & Cách khắc phục \\
+    \midrule
+    Chưa có TLS: nghe lén được trong Wi-Fi & TLS cổng 8883, WSS, chứng chỉ CA \\
+    Một tài khoản \code{dashboard} dùng chung & Mật khẩu mạnh, đổi khi bị lộ \\
+    Wokwi dùng broker công khai & Chấp nhận: chỉ là mô phỏng \\
+    Mật khẩu lưu dạng rõ trong flash ESP32 & Flash encryption \\
+    Chống lặp chỉ trong 8 lệnh gần nhất & Thời điểm + chữ ký HMAC trong lệnh \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{6pt}
+  \footnotesize Kể cả khi lộ tài khoản, ESP32 vẫn không cho chạy hai máy cùng lúc hay phun sương khi RH $\geq$ 70\%.
+\end{frame}
+
 \section{Trang web điều khiển}
 
 \begin{frame}{Giám sát và điều khiển}
@@ -294,16 +333,15 @@
     \includegraphics[width=\linewidth]{web-forecast.png}
     \column{0.4\textwidth}
     \small
-    Hồi quy tuyến tính có trọng số trên 30 phút gần nhất:
+    \textbf{Mô hình theo trạng thái máy}
     \[
-      \widehat{RH}(t) = a + b\,(t - t_0)
-    \]
-    \[
-      w_i = 0{,}5^{\,(t_0 - t_i)/10\ \text{ph}}
+      RH_{n+1} = RH_n + \tfrac{k_{s_n} + \delta}{60}\,\Delta t
     \]
     \begin{itemize}\footnotesize
-      \item Khoảng sai số $\geq$ 0,5\% (DHT11 đo chẵn 1\%)
-      \item ``RH vượt 50\% sau 12 phút $\to$ máy hút ẩm sẽ bật''
+      \item $k_s$: tốc độ mỗi trạng thái, học từ lịch sử
+      \item $\delta$: chỉnh theo xu hướng lúc này
+      \item $s_n$ theo luật ESP32 $\Rightarrow$ biết lúc máy bật tắt
+      \item Xác suất trong dải, chạm 70\%
     \end{itemize}
   \end{columns}
 \end{frame}
@@ -339,7 +377,7 @@
     Build \code{esp32dev}, \code{bench}, \code{wokwi} & cả ba thành công \\
     ESP32 $\to$ Wi-Fi $\to$ broker & \code{[MQTT] connected}, đúng tài khoản thiết bị \\
     Không tài khoản, sai mật khẩu & bị từ chối \code{not authorised} \\
-    \code{ingest} gửi lệnh & broker bỏ qua (ACL) \\
+    \code{dashboard} giả số đo & broker bỏ qua (ACL) \\
     Lệnh hợp lệ và vi phạm & OK; từ chối kèm lý do \\
     Web trên máy tính, điện thoại & đúng, không lỗi JavaScript \\
     Tiện nghi, dự báo & điểm sương khớp firmware; phát hiện $-6$\%/giờ, $+3$\%/giờ \\
@@ -398,9 +436,9 @@ controlStep(now);
     \midrule
     Chưa có TLS & TLS trên Mosquitto, \code{WiFiClientSecure} + CA \\
     Lịch sử chỉ trong trình duyệt & ingest $\to$ RabbitMQ $\to$ InfluxDB, Grafana \\
-    Dự báo tuyến tính & thêm trạng thái máy, dữ liệu nhiều ngày, thời tiết ngoài trời \\
+    Dự báo chưa biết thời tiết & thêm độ ẩm ngoài trời (ARX), học theo giờ trong ngày \\
     DHT11 $\pm$5\% RH & DHT22 / SHT31, hiệu chỉnh với ẩm kế \\
-    Chưa thử với tải thật & lắp máy phun sương, máy hút ẩm, chạy nhiều ngày \\
+    Quạt mini không hút ẩm thật & lắp máy hút ẩm thật, chạy nhiều ngày \\
     \bottomrule
   \end{tabularx}
 \end{frame}
@@ -417,9 +455,11 @@ controlStep(now);
   \Large\textbf{Demo} \normalsize· trang web \code{http://<IP>:8080} và ESP32 thật
 \end{frame}
 
-\begin{frame}[standout]
-  Cảm ơn thầy cô và các bạn đã lắng nghe!\\[6pt]
-  \normalsize Câu hỏi?
+\begin{frame}
+  \centering\vfill
+  {\Large\bfseries\usebeamercolor[fg]{structure}Cảm ơn thầy cô và các bạn đã lắng nghe!\par}\vspace{8pt}
+  {\normalsize Câu hỏi?\par}
+  \vfill
 \end{frame}
 
 \end{document}

@@ -5,6 +5,8 @@
 // Copy include/secrets.h.example to include/secrets.h (gitignored) and fill in
 // your WiFi and private broker account. Anything it defines overrides the
 // defaults below. The Wokwi build ignores it and always uses the public broker.
+// Without secrets.h the real board runs with MQTT OFF: it never falls back to a
+// public broker, where anyone could read the data or send commands.
 #if !defined(WOKWI_SIM) && __has_include("secrets.h")
   #include "secrets.h"
 #endif
@@ -23,10 +25,15 @@
 #endif
 
 // ---- MQTT ----
-// Default: public test broker, NO TLS, NO auth (simulation and quick tests).
 // The private broker (server/mosquitto) is set in secrets.h.
+// Wokwi cannot reach the LAN, so the simulation uses a public test broker
+// (NO TLS, NO auth). Real builds without MQTT_HOST keep MQTT disabled.
 #ifndef MQTT_HOST
-  #define MQTT_HOST "broker.hivemq.com"
+  #ifdef WOKWI_SIM
+    #define MQTT_HOST "broker.hivemq.com"
+  #else
+    #define MQTT_HOST ""          // empty = MQTT disabled (local control still works)
+  #endif
   #define MQTT_PORT 1883
 #endif
 #ifndef MQTT_USER

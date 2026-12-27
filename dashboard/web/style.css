@@ -231,6 +231,15 @@ button.ghost { background: transparent; padding: 4px 10px; font-size: 13px; }
 .legend i { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 5px; }
 .lg-line { border-top: 2px solid var(--text); }
 .lg-dash { border-top: 2px dashed var(--warn); }
+.lg-dash.s1 { border-top-color: var(--accent); }
+.lg-dash.s2 { border-top-color: var(--ok); }
+.chart .pred.s1 { stroke: var(--accent); }
+.chart .pred.s2 { stroke: var(--ok); }
+.chart .ev { fill: var(--card, #fff); stroke-width: 2; }
+.chart .ev.mist { stroke: var(--accent); }
+.chart .ev.dehum { stroke: var(--ok); }
+.chart .evlabel { font-size: 11px; fill: var(--muted); }
+.fc-model { margin-top: -2px; }
 .lg-band { height: 10px !important; background: var(--warn); opacity: .25; }
 .lg-ok { height: 10px !important; background: var(--band-ok); }
 @media (max-width: 640px) {
@@ -273,4 +282,18 @@ button.ghost { background: transparent; padding: 4px 10px; font-size: 13px; }
   .criteria li { grid-template-columns: 12px 1fr auto; }
   .criteria li span.txt { grid-column: 2 / -1; color: var(--muted); }
   .an-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Màn hình máy tính rộng: chia các thẻ thành 2 cột (từ 1200px) hoặc 3 cột (từ
+   1500px), giữ nguyên thứ tự như trên điện thoại (đọc từ cột trái sang phải).
+   Điện thoại và cửa sổ hẹp không đổi. */
+@media (min-width: 1200px) {
+  main, .topbar { max-width: 1480px; }
+  main { column-count: 2; column-gap: 14px; }
+  main > .toolbar, main > .alerts { column-span: all; }
+  main > .card { break-inside: avoid; }
+}
+@media (min-width: 1500px) {
+  main, .topbar { max-width: 1900px; }
+  main { column-count: 3; }
 }

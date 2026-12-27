@@ -13,6 +13,7 @@
 \usepackage{setspace}
 \setstretch{1.25}
 \usepackage{graphicx}
+\usepackage{pdflscape,afterpage}
 \graphicspath{{../figures/}}
 \usepackage{xcolor}
 \usepackage{booktabs,tabularx,array,longtable}
@@ -26,29 +27,26 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc,automata}
 \usepackage{titlesec}
-\usepackage{fancyhdr}
 \usepackage[hidelinks]{hyperref}
 
 \input{../common/colors.tex}
+% Báo cáo in đen trắng: sơ đồ dùng chung với slide chuyển hết sang đen, xám
+\definecolor{hbBlue}{gray}{0}
+\definecolor{hbGreen}{gray}{0}
+\definecolor{hbOrange}{gray}{0}
+\definecolor{hbRed}{gray}{0}
+\definecolor{hbGray}{gray}{0.3}
+\definecolor{hbLine}{gray}{0.5}
+\definecolor{hbTint}{gray}{1}
 
-\titleformat{\chapter}[hang]{\Large\bfseries\sffamily\color{hbBlue}}{\thechapter.}{0.6em}{}
+% Tiêu đề chương gọn, chữ đen
+\titleformat{\chapter}[hang]{\Large\bfseries}{\thechapter.}{0.6em}{}
 \titlespacing*{\chapter}{0pt}{0pt}{18pt}
-\titleformat{\section}{\large\bfseries\sffamily}{\thesection}{0.6em}{}
-\titleformat{\subsection}{\normalsize\bfseries\sffamily}{\thesubsection}{0.6em}{}
-
-\pagestyle{fancy}
-\fancyhf{}
-\fancyhead[L]{\small\sffamily Humidity Balancer}
-\fancyhead[R]{\small\sffamily Nhóm 12}
-\fancyfoot[C]{\small\thepage}
-\renewcommand{\headrulewidth}{0.4pt}
-\setlength{\headheight}{16pt}
 
 \lstdefinestyle{hb}{
   basicstyle=\ttfamily\small, breaklines=true, columns=fullflexible,
-  frame=single, rulecolor=\color{black!20}, backgroundcolor=\color{black!3},
-  keywordstyle=\color{hbBlue}\bfseries, commentstyle=\color{black!55}\itshape,
-  stringstyle=\color{hbGreen!70!black}, showstringspaces=false,
+  frame=single, keywordstyle=\bfseries, commentstyle=\itshape,
+  showstringspaces=false,
   xleftmargin=4pt, xrightmargin=4pt, aboveskip=8pt, belowskip=8pt
 }
 \lstset{style=hb}
@@ -56,41 +54,39 @@
 \newcommand{\code}[1]{\texttt{#1}}
 \setlength{\emergencystretch}{3em}
 % Tên thành viên: sửa ở đây là đổi khắp báo cáo
-\newcommand{\memberA}{Thành viên 1}
-\newcommand{\memberB}{Thành viên 2}
-\newcommand{\memberC}{Thành viên 3}
+\newcommand{\memberA}{Phạm Văn Sâm}
+\newcommand{\memberB}{Nguyễn Công Vinh}
+\newcommand{\memberC}{Nguyễn Khắc Duy}
 
 \begin{document}
 
 % ------------------------------------------------------------------ bìa
 \begin{titlepage}
-  \centering\sffamily
-  {\large TRƯỜNG ĐẠI HỌC \dots\par}
-  {\large KHOA \dots\par}
+  \centering
+  {\large ĐẠI HỌC BÁCH KHOA HÀ NỘI\dots\par}
+  {\large TRƯỜNG CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG\dots\par}
   \vspace{1.2cm}
   {\large BÁO CÁO ĐỒ ÁN MÔN HỌC\par}
   {\large Internet of Things\par}
   \vspace{1.5cm}
-  {\color{hbBlue}\Huge\bfseries HỆ THỐNG CÂN BẰNG\\[4pt] ĐỘ ẨM TỰ ĐỘNG\par}
+  {\Huge\bfseries HỆ THỐNG CÂN BẰNG\\[4pt] ĐỘ ẨM TỰ ĐỘNG\par}
   \vspace{0.4cm}
   {\Large Humidity Balancer\par}
   \vspace{1.2cm}
-  {\large Nhóm 12 ``Tam đại con gà''\par}
+  {\large Nhóm 12 \par}
   \vspace{0.4cm}
   \begin{tabular}{ll}
-    \memberA & MSSV: \dots \\
-    \memberB & MSSV: \dots \\
-    \memberC & MSSV: \dots \\
+    \memberA & MSSV: 202400114 \\
+    \memberB & MSSV: 202400083 \\
+    \memberC & MSSV: 202400100 \\
   \end{tabular}\par
   \vspace{0.6cm}
-  Giảng viên hướng dẫn: \dots\par
+  Giảng viên hướng dẫn: Đặng Tuấn Linh \par
   \vfill
   {\large Tháng 12 năm 2026\par}
 \end{titlepage}
 
 \tableofcontents
-\listoffigures
-\listoftables
 
 % ------------------------------------------------------------------ 1
 \chapter{Giới thiệu}
@@ -112,7 +108,7 @@ Humidity Balancer giữ độ ẩm tương đối (RH) của một phòng kín t
 
 \section{Phạm vi}
 
-Một thiết bị trong một phòng, mạng LAN tin cậy. Firmware đã chạy trên ESP32 thật với cảm biến, OLED và relay. Máy phun sương và máy hút ẩm chưa được lắp, nên hệ thống chưa được thử với tải thật.
+Một thiết bị trong một phòng, mạng LAN tin cậy. Firmware đã chạy trên ESP32 thật với cảm biến, OLED và relay. Máy hút ẩm có giá cao nên bản demo dùng một \textbf{quạt mini DC} nối vào relay kênh 2 để đóng vai máy hút ẩm. Quạt cho thấy rõ lúc firmware bật tắt máy hút ẩm, nhưng không thực sự làm giảm độ ẩm. Hệ thống chưa được chạy thử dài ngày với tải.
 
 % ------------------------------------------------------------------ 2
 \chapter{Kiến trúc hệ thống}
@@ -127,13 +123,11 @@ Hệ thống gồm bốn lớp (Hình~\ref{fig:arch}). Quyết định điều k
 \end{figure}
 
 \begin{enumerate}
-  \item \textbf{Thiết bị:} DHT11 (1-wire, GPIO 4), OLED SSD1306 (I2C), hai relay (GPIO 26, 27) đóng ngắt máy phun sương và máy hút ẩm.
+  \item \textbf{Thiết bị:} DHT11 (1-wire, GPIO 4), OLED SSD1306 (I2C), hai relay (GPIO 26, 27) đóng ngắt máy phun sương và máy hút ẩm (bản demo dùng quạt mini thay máy hút ẩm).
   \item \textbf{Gateway ESP32:} đọc và lọc cảm biến, chạy máy trạng thái và các luật an toàn, kết nối MQTT qua Wi-Fi (cổng 1883).
   \item \textbf{Máy chủ:} broker Mosquitto trong Docker Compose, có xác thực và ACL; nginx phục vụ trang web ở cổng 8080.
   \item \textbf{Ứng dụng:} trang web trên máy tính hoặc điện thoại, nói chuyện với broker qua MQTT over WebSocket (cổng 9001).
 \end{enumerate}
-
-Kiến trúc thiết kế còn một nhánh lưu lịch sử (nét đứt trong hình): tiến trình ingest nhận MQTT, đẩy vào RabbitMQ, tiến trình writer ghi vào InfluxDB để Grafana hiển thị. Nhánh này chưa được hiện thực trong đồ án.
 
 % ------------------------------------------------------------------ 3
 \chapter{Phần cứng}
@@ -151,7 +145,7 @@ Mạch gồm một ESP32 DevKit, cảm biến DHT11, màn hình OLED và một m
     DHT11 (DHT22 trong mô phỏng Wokwi) & GPIO 4, 3V3, GND & Đo RH và nhiệt độ \\
     OLED SSD1306 0,96\" I2C, địa chỉ 0x3C & GPIO 21 (SDA), GPIO 22 (SCL) & Hiển thị số đo, trạng thái, khuôn mặt tiện nghi \\
     Relay kênh 1 & GPIO 26 & Máy phun sương siêu âm 12 V DC \\
-    Relay kênh 2 & GPIO 27 & Máy hút ẩm (chưa mua) \\
+    Relay kênh 2 & GPIO 27 & Máy hút ẩm; bản demo dùng quạt mini 5--12 V DC thay thế \\
     Module relay, cuộn 5 V & VIN (5 V), GND & Cách ly phía điều khiển với phía tải \\
     Adapter 12 V $\geq$ 2 A, sạc USB 5 V & --- & Cấp nguồn máy phun sương và mạch điều khiển \\
     \bottomrule
@@ -163,8 +157,8 @@ Mạch gồm một ESP32 DevKit, cảm biến DHT11, màn hình OLED và một m
 \begin{itemize}
   \item Đóng ngắt dây dương của tải qua COM và NO. Khi ESP32 mất điện hoặc khởi động lại, tiếp điểm NO hở nên cả hai máy đều tắt.
   \item Phía tải không nối chung GND với ESP32; module relay cách ly hai phía.
-  \item Máy hút ẩm 220 V chỉ đóng ngắt dây pha, dùng relay chịu 10 A 250 VAC, hộp cách điện và cần người có chuyên môn kiểm tra trước khi cấp điện.
-  \item Máy hút ẩm phải tự chạy lại khi có điện, nếu không relay không bật được máy. Phương án an toàn hơn là đóng ngắt qua ổ cắm relay đã chứng nhận.
+  \item Quạt mini là tải DC điện áp thấp, đấu giống máy phun sương: đóng ngắt dây dương qua COM và NO của relay kênh 2.
+  \item Khi thay bằng máy hút ẩm 220 V thật: chỉ đóng ngắt dây pha, dùng relay chịu 10 A 250 VAC và hộp cách điện, cần người có chuyên môn kiểm tra trước khi cấp điện. Máy phải tự chạy lại khi có điện, nếu không relay không bật được máy.
   \item Đặt cảm biến xa nguồn nhiệt (ESP32, adapter), xa miệng phun sương và cửa sổ, ở độ cao ngang tầm thở.
 \end{itemize}
 
@@ -226,6 +220,7 @@ Bộ điều khiển là một máy trạng thái hữu hạn (Hình~\ref{fig:fs
 \begin{itemize}
   \item Mọi lệnh bật tắt relay đi qua hai hàm \code{switchOn}/\code{switchOff}, nơi kiểm tra liên động, giới hạn cứng, thời gian chạy/nghỉ tối thiểu và thời gian chờ giữa hai máy.
   \item Liên động: chỉ một máy chạy tại một thời điểm, ở cả Auto lẫn Manual.
+  \item Lệnh bật tắt tay ở chế độ Manual bỏ qua thời gian chạy/nghỉ tối thiểu và thời gian chờ giữa hai máy, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén.
   \item Giới hạn cứng ở mọi chế độ: tắt máy phun sương khi RH $\geq$ 70\%, tắt máy hút ẩm khi RH $\leq$ 30\%.
   \item Khởi động: cả hai relay tắt cho tới khi có số đo hợp lệ và hết 30 giây chờ.
   \item Mất số đo hợp lệ 60 giây: tắt cả hai máy và vào \code{FAULT}; chỉ thoát bằng lệnh \code{reset\_fault}.
@@ -292,7 +287,6 @@ cmd/ack    {"cmd_id":"web-d4","ok":false,
     \midrule
     \code{<DEVICE\_ID>} (ESP32) & Ghi \code{meta}, \code{telemetry}, \code{status}, \code{cmd/ack}; đọc \code{cmd}, \code{config}; chỉ trong topic của chính nó \\
     \code{dashboard} (trang web) & Đọc \code{home/humidity/\#}; ghi \code{cmd}, \code{config} \\
-    \code{ingest} (dự kiến) & Chỉ đọc dữ liệu thiết bị gửi lên \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -307,19 +301,105 @@ topic read  home/humidity/#
 topic write home/humidity/+/cmd
 \end{lstlisting}
 
-Mật khẩu lưu dạng băm trong tệp \code{passwd}, không đưa vào Git. Wi-Fi và mật khẩu MQTT của ESP32 nằm trong \code{secrets.h}, cũng không commit. Bản mô phỏng Wokwi không vào được mạng LAN nên vẫn dùng broker công khai \code{broker.hivemq.com}, chỉ để thử nghiệm.
+Mật khẩu lưu dạng băm trong tệp \code{passwd}, không đưa vào Git. Wi-Fi và mật khẩu MQTT của ESP32 nằm trong \code{secrets.h}, cũng không commit. Chỉ bản mô phỏng Wokwi, vốn không vào được mạng LAN, dùng broker công khai \code{broker.hivemq.com}; mạch thật thiếu \code{secrets.h} thì tắt MQTT (Chương~\ref{ch:security}).
 
 % ------------------------------------------------------------------ 6
+\chapter{Bảo mật}
+\label{ch:security}
+
+Hệ thống điều khiển thiết bị điện thật, nên bảo mật không chỉ là giữ bí mật số liệu mà còn là ngăn người lạ bật tắt relay. Nhóm xét các mối đe dọa sau trong phạm vi một mạng gia đình:
+\begin{itemize}
+  \item Người dùng chung Wi-Fi tự kết nối vào broker để đọc số liệu hoặc gửi lệnh.
+  \item Một tài khoản bị lộ (ví dụ mật khẩu trang web), hoặc một thiết bị bị giả mạo gửi số đo sai.
+  \item Lệnh sai hoặc lệnh độc hại có thể làm hai máy chạy cùng lúc hay phun sương khi phòng đã quá ẩm.
+  \item Mật khẩu Wi-Fi và MQTT bị lộ qua kho mã nguồn.
+\end{itemize}
+
+\section{Các lớp bảo vệ}
+
+\begin{table}[H]
+  \centering\small
+  \caption{Các biện pháp bảo mật đã áp dụng}
+  \label{tab:security}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    Lớp & Biện pháp \\
+    \midrule
+    Broker & Tắt kết nối ẩn danh (\code{allow\_anonymous false}) trên cả cổng 1883 và WebSocket 9001. Mật khẩu lưu dạng băm PBKDF2-SHA512 do \code{mosquitto\_passwd} tạo, tệp \code{passwd} chỉ chủ sở hữu đọc được (quyền 0600). \\
+    \addlinespace
+    Phân quyền (ACL) & Mỗi ESP32 chỉ chạm được topic của chính nó nhờ mẫu \code{\%u}. Tài khoản \code{dashboard} chỉ được ghi \code{cmd} và \code{config}, nên không giả mạo được số đo hay trạng thái thiết bị. (Bảng~\ref{tab:acl}). \\
+    \addlinespace
+    Bí mật & Mật khẩu Wi-Fi, MQTT nằm trong \code{secrets.h}; tệp băm mật khẩu nằm trong \code{passwd}. Cả hai được \code{.gitignore} loại khỏi Git, kho chỉ có tệp mẫu \code{secrets.h.example}. Script \code{add-user.sh} hỏi mật khẩu trực tiếp nên mật khẩu không nằm trong lịch sử lệnh. \\
+    \addlinespace
+    Firmware & Mọi lệnh được kiểm tra: JSON hợp lệ, có \code{cmd\_id}, giá trị trong khoảng cho phép. Lệnh trùng \code{cmd\_id} trong 8 lệnh gần nhất bị từ chối, chống gửi lặp lại. Các bất biến an toàn (liên động, giới hạn cứng 70\%/30\%, trạng thái lỗi, Manual tự hết hạn) do ESP32 tự kiểm tra, nên kể cả kẻ có tài khoản \code{dashboard} cũng không thể chạy hai máy cùng lúc hay phun sương khi RH $\geq$ 70\%. Mạch thật thiếu \code{secrets.h} thì tắt MQTT và chỉ điều khiển tại chỗ, không bao giờ tự nối tới broker công khai. \\
+    \addlinespace
+    Trang web & Không có backend: mật khẩu chỉ gửi thẳng tới broker. Dữ liệu nhận từ MQTT được hiển thị dạng văn bản thuần (\code{textContent}), không chèn thành HTML, tránh chèn mã độc vào trang. Mật khẩu không bao giờ được lưu lâu dài: nếu người dùng chọn giữ đăng nhập, mật khẩu chỉ nằm trong \code{sessionStorage}, tự xóa khi đóng tab hoặc đăng xuất. \\
+    \addlinespace
+    Triển khai & Docker chỉ mở ba cổng 1883, 9001, 8080. Thư mục trang web và thư mục cấu hình broker được gắn chỉ đọc, nên broker hay nginx bị chiếm quyền cũng không sửa được cấu hình, ACL hay trang web. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Sau khi phân tích rủi ro lần đầu, nhóm đã khắc phục ba điểm: bỏ việc tự nối broker công khai khi thiếu \code{secrets.h}, chuyển mật khẩu ghi nhớ từ \code{localStorage} sang \code{sessionStorage}, và gắn cấu hình broker ở chế độ chỉ đọc.
+
+\section{Kiểm thử bảo mật}
+
+\begin{itemize}
+  \item Kết nối không tài khoản tới broker: bị từ chối với lỗi \code{not authorised}.
+  \item Đăng nhập trang web sai mật khẩu: broker từ chối, trang báo sai mật khẩu.
+  \item Tài khoản \code{dashboard} gửi số đo giả vào \code{telemetry} của thiết bị: broker lặng lẽ bỏ qua theo ACL, không ai nhận được, nên trang web không thể giả mạo số đo.
+  \item Lệnh vi phạm liên động hoặc giới hạn: ESP32 từ chối và trả lý do qua \code{cmd/ack}.
+  \item Trang web có mật khẩu cũ trong \code{localStorage}: sau khi tải lại, mật khẩu được chuyển sang \code{sessionStorage} và xóa khỏi \code{localStorage}; đăng nhập không chọn giữ đăng nhập thì không lưu mật khẩu.
+\end{itemize}
+
+\section{Rủi ro còn lại}
+
+\begin{table}[H]
+  \centering\small
+  \caption{Rủi ro bảo mật còn lại và cách khắc phục}
+  \label{tab:sec-risks}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+    \toprule
+    Rủi ro & Hậu quả & Cách khắc phục \\
+    \midrule
+    Chưa có TLS & Người chung Wi-Fi nghe lén được mật khẩu và lệnh & Bật TLS (cổng 8883, WSS), firmware dùng \code{WiFiClientSecure} với chứng chỉ CA \\
+    \addlinespace
+    Một tài khoản \code{dashboard} dùng chung & Lộ mật khẩu là điều khiển được thiết bị; không biết ai đã gửi lệnh & Đặt mật khẩu mạnh và đổi ngay khi nghi bị lộ; nếu sau này nhiều người dùng thì tách tài khoản \\
+    \addlinespace
+    Bản mô phỏng Wokwi dùng broker công khai & Ai trên Internet cũng xem và điều khiển được thiết bị mô phỏng & Chấp nhận được vì chỉ là mô phỏng, không nối thiết bị thật \\
+    \addlinespace
+    Mật khẩu Wi-Fi, MQTT lưu dạng rõ trong flash ESP32 & Người cầm được mạch có thể đọc flash & Bật flash encryption của ESP32 \\
+    \addlinespace
+    Chống lặp lại lệnh chỉ trong 8 lệnh gần nhất & Lệnh cũ bị ghi lại có thể gửi lại sau đó & Thêm thời điểm và chữ ký HMAC vào lệnh \\
+    \addlinespace
+    Mosquitto không giới hạn số lần đăng nhập sai & Có thể dò mật khẩu nếu mật khẩu yếu & Mật khẩu mạnh, chỉ mở broker trong LAN, chặn bằng tường lửa \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------ 7
 \chapter{Trang web điều khiển}
 
 Trang web là một trang HTML tĩnh do nginx phục vụ ở cổng 8080, kết nối thẳng tới broker qua MQTT over WebSocket (thư viện MQTT.js lưu sẵn trong máy), không cần backend. Máy tính và điện thoại cùng Wi-Fi đều mở được; giao diện tự đổi sáng/tối theo máy. Các ảnh chụp trong chương này là giao diện thật của trang, nhưng số đo, lịch sử và nhật ký là dữ liệu minh họa để thể hiện đủ các trạng thái.
 
+% Ảnh chụp ở màn hình máy tính 1920x1080 (bố cục 3 cột), đặt trên trang ngang.
+% \afterpage để chữ chảy kín trang hiện tại rồi mới chèn trang ngang; hình Khối
+% điều khiển được hoãn theo để thứ tự hình đúng với số hình.
+\afterpage{\begin{landscape}
 \begin{figure}[p]
   \centering
-  \includegraphics[height=0.82\textheight,keepaspectratio]{web-overview.png}
-  \caption{Giao diện trang web trên máy tính}
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{web-overview.png}
+  \caption{Giao diện trang web trên màn hình máy tính}
   \label{fig:web}
 \end{figure}
+\end{landscape}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\textwidth]{web-control.png}\\[6pt]
+  \includegraphics[width=0.85\textwidth]{web-log.png}
+  \caption{Khối điều khiển và nhật ký lệnh (nhật ký minh họa)}
+  \label{fig:control}
+\end{figure}}
 
 \section{Giám sát và điều khiển}
 
@@ -330,13 +410,7 @@ Trang web là một trang HTML tĩnh do nginx phục vụ ở cổng 8080, kết
   \item Nhật ký lệnh: mỗi lệnh hiện kết quả OK, từ chối kèm lý do, hoặc không phản hồi sau 6 giây. Nhật ký lưu trong trình duyệt (100 lệnh) và ghi cả lệnh gửi từ máy khác.
 \end{itemize}
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.85\textwidth]{web-control.png}\\[6pt]
-  \includegraphics[width=0.85\textwidth]{web-log.png}
-  \caption{Khối điều khiển và nhật ký lệnh (nhật ký minh họa)}
-  \label{fig:control}
-\end{figure}
+Hình~\ref{fig:web} là toàn bộ trang; Hình~\ref{fig:control} phóng to khối điều khiển và nhật ký lệnh.
 
 \section{Đánh giá tiện nghi theo tiêu chuẩn}
 
@@ -376,16 +450,31 @@ Mức tổng điều khiển một khuôn mặt động (Hình~\ref{fig:faces}).
 
 \section{Dự báo độ ẩm}
 
-Trang dự báo RH sau 15, 30 và 60 phút bằng hồi quy tuyến tính có trọng số trên 30 phút số liệu gần nhất; điểm mới nặng ký hơn theo chu kỳ bán rã 10 phút:
-\begin{equation}
-  \widehat{RH}(t) = a + b\,(t - t_0), \qquad w_i = 0{,}5^{\,(t_0 - t_i)/10\ \text{phút}}
-\end{equation}
-trong đó $a$, $b$ cực tiểu hóa $\sum_i w_i \bigl(RH_i - a - b(t_i - t_0)\bigr)^2$. Sai số dự báo cộng độ lệch của số liệu quanh đường xu hướng với sai số của độ dốc, tối thiểu 0,5\% vì DHT11 chỉ đo chẵn 1\%. Từ đường xu hướng, trang đưa ra nhận định như ``RH sẽ vượt 50\% sau khoảng 12 phút $\to$ máy hút ẩm sẽ tự bật'', hoặc cảnh báo khi RH có thể chạm 70\%.
+Một đường xu hướng đơn thuần giả định máy giữ nguyên trạng thái, nên dự báo sai đúng lúc quan trọng nhất: khi RH sắp chạm ngưỡng và máy sắp tự bật. Trang vì vậy dùng \textbf{mô hình theo trạng thái máy}: mỗi trạng thái $s \in \{\text{tắt}, \text{phun sương}, \text{hút ẩm}\}$ có một tốc độ đổi RH riêng $k_s$ (\%/giờ), và trang mô phỏng từng phút tới trước theo đúng luật bật tắt của ESP32.
+
+\begin{enumerate}
+  \item \textbf{Học tốc độ từ lịch sử.} Tách lịch sử (tối đa 7 ngày) thành các đoạn máy giữ nguyên trạng thái từ 8 phút trở lên, bỏ 3 phút đầu mỗi đoạn vì máy chưa kịp có tác dụng, lấy độ dốc hồi quy của từng đoạn rồi trung bình theo độ dài đoạn. Trạng thái chưa có đủ lịch sử dùng giá trị mặc định ($+6$\%/giờ khi phun sương, $-6$\%/giờ khi hút ẩm, $0$ khi tắt) với độ bất định lớn.
+  \item \textbf{Chỉnh theo điều kiện hiện tại.} Nếu trạng thái hiện tại đã kéo dài từ 5 phút, trang tính xu hướng trực tiếp $\hat b$ bằng hồi quy tuyến tính có trọng số (chu kỳ bán rã 10 phút) trên các điểm từ lúc trạng thái bắt đầu. Độ lệch $\delta = \hat b - k_{s_0}$ phản ánh điều kiện phòng lúc này khác lịch sử (cửa mở, nhiều người\dots) và được cộng vào tốc độ của mọi trạng thái.
+  \item \textbf{Mô phỏng.} Với bước $\Delta t = 1$ phút:
+  \begin{equation}
+    RH_{n+1} = RH_n + \frac{k_{s_n} + \delta}{60}\,\Delta t,
+  \end{equation}
+  trong đó trạng thái $s_n$ đổi theo đúng luật của firmware: hysteresis 40/45/50\%, thời gian chạy và nghỉ tối thiểu, thời gian chờ giữa hai máy, giới hạn cứng 70\% và 30\%. Ở chế độ Manual, máy giữ nguyên trạng thái, chỉ giới hạn cứng còn tác dụng.
+  \item \textbf{Độ bất định.} Sai số của tốc độ cộng dồn theo thời gian:
+  \begin{equation}
+    \sigma_n = \sqrt{\sigma_0^2 + \Bigl(\sum_{i<n} \mathrm{se}(k_{s_i})\,\Delta t\Bigr)^2},
+  \end{equation}
+  với $\sigma_0 \geq 0{,}5\%$ vì DHT11 chỉ đo chẵn 1\%. Giả định phân phối chuẩn, trang tính xác suất RH nằm trong dải ngưỡng sau 60 phút và xác suất chạm 70\% trong 60 phút, không cần huấn luyện mô hình phân loại.
+\end{enumerate}
+
+Kết quả là các nhận định như ``Máy hút ẩm dự kiến tự bật sau khoảng 17 phút (RH vượt 50\%)'', và đường dự báo bẻ góc, đổi màu tại các thời điểm máy bật tắt (Hình~\ref{fig:forecast}). Dưới biểu đồ, trang ghi tốc độ đang dùng cho từng trạng thái và nguồn của nó (trực tiếp, từ bao nhiêu giờ lịch sử, hay mặc định).
+
+Nhóm đã cân nhắc các cách khác. Logistic regression là thuật toán phân loại, chỉ cho xác suất có/không, cần nhiều dữ liệu có nhãn và không cho giá trị RH. Mạng nơ-ron (LSTM) cần nhiều dữ liệu hơn hẳn lượng lịch sử có trong trình duyệt và khó giải thích. Mô hình theo trạng thái máy dùng chính luật điều khiển của hệ thống, nên dự báo được thời điểm máy bật tắt và dễ kiểm chứng.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.85\textwidth]{web-forecast.png}
-  \caption{Khối dự báo độ ẩm (lịch sử minh họa)}
+  \caption{Khối dự báo độ ẩm: máy hút ẩm dự kiến tự bật khi RH vượt 50\% (lịch sử minh họa)}
   \label{fig:forecast}
 \end{figure}
 
@@ -406,7 +495,7 @@ Lịch sử RH, nhiệt độ và trạng thái máy được lưu trong trình 
   \label{fig:insights}
 \end{figure}
 
-% ------------------------------------------------------------------ 7
+% ------------------------------------------------------------------ 8
 \chapter{Kiểm thử và kết quả}
 
 Hệ thống đã chạy đầu cuối trên phần cứng thật: ESP32 vào Wi-Fi, đăng nhập broker bằng tài khoản riêng, gửi số liệu lên trang web và nhận lệnh điều khiển từ trang. Chưa có kiểm thử tự động; việc kiểm tra theo kế hoạch thủ công trong đặc tả và các bước trong Bảng~\ref{tab:tests}.
@@ -420,7 +509,7 @@ Hệ thống đã chạy đầu cuối trên phần cứng thật: ESP32 vào Wi
   Biên dịch firmware & Build ba bản \code{esp32dev}, \code{bench}, \code{wokwi} & Cả ba thành công \\
   Wi-Fi và MQTT & Đọc Serial và log broker sau khi nạp & \code{[MQTT] connected}, broker ghi đúng tài khoản thiết bị \\
   Xác thực broker & Kết nối không tài khoản; sai mật khẩu trên trang web & Bị từ chối \code{not authorised}; trang báo sai mật khẩu \\
-  Phân quyền ACL & Tài khoản \code{ingest} gửi vào \code{cmd} & Broker bỏ qua, ESP32 không nhận \\
+  Phân quyền ACL & Tài khoản \code{dashboard} gửi số đo giả vào \code{telemetry} & Broker bỏ qua, không ai nhận được \\
   Lệnh điều khiển & Chuyển Manual, bật phun sương, đổi ngưỡng; bật hút ẩm khi chưa đủ thời gian nghỉ & OK cho lệnh hợp lệ; lệnh vi phạm bị từ chối kèm lý do \\
   Trang web & Chrome không giao diện bấm thử trên máy tính và điện thoại & Hiển thị đúng, không lỗi JavaScript \\
   Tiện nghi và dự báo & So công thức với firmware và NOAA; 50 giờ lịch sử giả & Điểm sương khớp firmware; nhận đúng tốc độ hút ẩm $-6$\%/giờ và tự tăng $+3$\%/giờ \\
@@ -428,24 +517,24 @@ Hệ thống đã chạy đầu cuối trên phần cứng thật: ESP32 vào Wi
   \bottomrule
 \end{longtable}
 
-\section{Lỗi tìm ra và cách sửa}
+% \section{Lỗi tìm ra và cách sửa}
 
-\begin{enumerate}
-  \item \textbf{Sai tên Wi-Fi:} \code{secrets.h} ghi ``K63 BK'' trong khi mạng thật là ``K69 BK'', ESP32 thử kết nối mãi. Phát hiện bằng cách đối chiếu log Serial với danh sách mạng xung quanh.
-  \item \textbf{Lệnh Manual bị hủy ngay:} ESP32 trả OK nhưng chế độ không đổi. \code{loop()} lấy \code{now} trước khi xử lý lệnh; lệnh ghi thời điểm bắt đầu muộn hơn \code{now} vài mili giây, phép trừ không dấu tràn thành khoảng $4\times10^9$, firmware tưởng đã hết 30 phút và trả về Auto ngay. Sửa bằng cách lấy lại \code{millis()} trước \code{controlStep}:
-\begin{lstlisting}[language=C++]
-processPending();
-now = millis();      // lệnh vừa ghi mốc thời gian mới
-controlStep(now);
-\end{lstlisting}
-  Sau khi sửa, \code{status} báo \code{"mode":"manual"} ngay sau ack.
-  \item \textbf{Cổng serial bị từ chối:} user Linux chưa thuộc nhóm \code{uucp}. Thêm nhóm rồi đăng nhập lại.
-  \item \textbf{Lệnh gửi lúc ESP32 đang khởi động:} hết 30 giây chờ, firmware ép về Auto. Trang web giờ khóa nút đổi chế độ trong lúc khởi động.
-\end{enumerate}
+% \begin{enumerate}
+%   \item \textbf{Sai tên Wi-Fi:} \code{secrets.h} ghi ``K63 BK'' trong khi mạng thật là ``K69 BK'', ESP32 thử kết nối mãi. Phát hiện bằng cách đối chiếu log Serial với danh sách mạng xung quanh.
+%   \item \textbf{Lệnh Manual bị hủy ngay:} ESP32 trả OK nhưng chế độ không đổi. \code{loop()} lấy \code{now} trước khi xử lý lệnh; lệnh ghi thời điểm bắt đầu muộn hơn \code{now} vài mili giây, phép trừ không dấu tràn thành khoảng $4\times10^9$, firmware tưởng đã hết 30 phút và trả về Auto ngay. Sửa bằng cách lấy lại \code{millis()} trước \code{controlStep}:
+% \begin{lstlisting}[language=C++]
+% processPending();
+% now = millis();      // lệnh vừa ghi mốc thời gian mới
+% controlStep(now);
+% \end{lstlisting}
+%   Sau khi sửa, \code{status} báo \code{"mode":"manual"} ngay sau ack.
+%   \item \textbf{Cổng serial bị từ chối:} user Linux chưa thuộc nhóm \code{uucp}. Thêm nhóm rồi đăng nhập lại.
+%   \item \textbf{Lệnh gửi lúc ESP32 đang khởi động:} hết 30 giây chờ, firmware ép về Auto. Trang web giờ khóa nút đổi chế độ trong lúc khởi động.
+% \end{enumerate}
 
-Chỉ tiêu trong đặc tả (phản hồi lệnh $\leq$ 2 giây, dashboard cập nhật $\leq$ 30 giây) khớp với quan sát: ack về gần như tức thì trong LAN, telemetry 10 giây một lần. Chưa có phép đo thời gian chính thức và chưa thử với máy phun sương, máy hút ẩm thật.
+% Chỉ tiêu trong đặc tả (phản hồi lệnh $\leq$ 2 giây, dashboard cập nhật $\leq$ 30 giây) khớp với quan sát: ack về gần như tức thì trong LAN, telemetry 10 giây một lần. Chưa có phép đo thời gian chính thức và chưa thử với máy phun sương, máy hút ẩm thật.
 
-% ------------------------------------------------------------------ 8
+% ------------------------------------------------------------------ 9
 \chapter{Phân công công việc}
 
 Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. Mỗi thành viên phụ trách một mảng từ thiết kế đến kiểm thử, viết phần báo cáo và trình bày phần slide của mảng đó. Ai làm mảng ít code hơn thì nhận thêm việc tích hợp hoặc tổng hợp tài liệu, để khối lượng cân bằng.
@@ -458,18 +547,18 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
     \toprule
     Thành viên & Mảng & Công việc cụ thể & Báo cáo, slide \\
     \midrule
-    \memberA & Phần cứng và firmware ESP32 & Chọn linh kiện, đấu nối, an toàn điện; lọc cảm biến, máy trạng thái, hysteresis, bất biến an toàn, OLED; mô phỏng Wokwi, nạp và thử bản \code{bench}; hiệu chỉnh cảm biến & Chương 3, 4 \\
+    \memberA & Phần cứng và firmware ESP32 & Chọn linh kiện, đấu nối, an toàn điện; lọc cảm biến, máy trạng thái, hysteresis, bất biến an toàn, OLED; mô phỏng Wokwi, nạp và thử bản \code{bench}; hiệu chỉnh cảm biến & Chương 2, 3, 4 \\
     \addlinespace
-    \memberB & Máy chủ, MQTT và tích hợp & Thiết kế topic, QoS, LWT, giao thức lệnh và ack; dựng Mosquitto bằng Docker Compose, tài khoản, ACL, tách \code{secrets.h}; tích hợp ESP32 với broker; kiểm thử bảo mật và gỡ lỗi tích hợp & Chương 2, 5, 7 \\
+    \memberB & Máy chủ, MQTT và tích hợp & Thiết kế topic, QoS, LWT, giao thức lệnh và ack; dựng Mosquitto bằng Docker Compose, tài khoản, ACL, tách \code{secrets.h}; tích hợp ESP32 với broker; phân tích rủi ro và kiểm thử bảo mật; gỡ lỗi tích hợp & Chương 5, 6, 8 \\
     \addlinespace
-    \memberC & Trang web và tài liệu & Giao diện giám sát và điều khiển, nhật ký lệnh; đánh giá tiện nghi theo chuẩn và khuôn mặt động; dự báo RH, phân tích lịch sử, lời khuyên; tổng hợp báo cáo và slide & Chương 1, 6, 9, 10 \\
+    \memberC & Trang web và tài liệu & Giao diện giám sát và điều khiển, nhật ký lệnh; đánh giá tiện nghi theo chuẩn và khuôn mặt động; dự báo RH, phân tích lịch sử, lời khuyên; tổng hợp báo cáo và slide & Chương 1, 7, 10, 11 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \textbf{Việc chung cả nhóm:} thống nhất đặc tả và ngưỡng điều khiển, chạy demo đầu cuối, review chéo code (mỗi người review mảng của một người khác) và đọc duyệt báo cáo trước khi nộp.
 
-% ------------------------------------------------------------------ 9
+% ------------------------------------------------------------------ 10
 \chapter{Hạn chế và hướng phát triển}
 
 \begin{table}[H]
@@ -480,35 +569,35 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
     \toprule
     Hạn chế & Ảnh hưởng & Hướng phát triển \\
     \midrule
-    Chưa có TLS (8883, WSS) & Dữ liệu và mật khẩu đi không mã hóa; chỉ dùng trong LAN tin cậy & Bật TLS trên Mosquitto, firmware dùng \code{WiFiClientSecure} và nạp chứng chỉ CA \\
-    Lịch sử lưu trong trình duyệt & Chỉ ghi khi trang đang mở, mỗi trình duyệt một bản & Ingest $\to$ RabbitMQ $\to$ writer $\to$ InfluxDB và Grafana như kiến trúc đã thiết kế \\
-    Dự báo là ngoại suy tuyến tính & Không biết trước lúc máy tự bật tắt, không dùng thời tiết bên ngoài & Mô hình có trạng thái máy, dữ liệu nhiều ngày, độ ẩm ngoài trời \\
+    Chưa có TLS (8883, WSS) & Dữ liệu và mật khẩu đi không mã hóa; chỉ dùng trong LAN tin cậy & Bật TLS trên Mosquitto, firmware dùng \code{WiFiClientSecure} và nạp chứng chỉ CA; các rủi ro bảo mật khác ở Bảng~\ref{tab:sec-risks} \\
+    Lịch sử lưu trong trình duyệt & Chỉ ghi khi trang đang mở, mỗi trình duyệt một bản & Lưu lịch sử trên máy chủ: ingest $\to$ RabbitMQ $\to$ writer $\to$ InfluxDB, xem bằng Grafana \\
+    Dự báo giả định tốc độ mỗi trạng thái không đổi & Không biết trước thay đổi đột ngột (mở cửa, mưa), không dùng thời tiết bên ngoài & Mô hình ARX có độ ẩm ngoài trời, học tốc độ theo giờ trong ngày \\
     DHT11 sai số $\pm$5\% RH, phân giải 1\% & Số đo thô, dự báo có sai số tối thiểu 0,5\% & Đổi sang DHT22 hoặc SHT31; hiệu chỉnh với ẩm kế tham chiếu \\
-    Chưa thử với tải thật & Chưa đo được tốc độ thay đổi RH thật của phòng & Lắp máy phun sương, máy hút ẩm, chạy thử nhiều ngày \\
-    Liên động chỉ bằng phần mềm & Hai tải khác nguồn (12 V và 220 V) & Máy hút ẩm 12 V Peltier để thêm liên động bằng dây \\
+    Quạt mini thay máy hút ẩm & Quạt không hút ẩm: RH không giảm khi ``máy hút ẩm'' chạy, trang web sẽ học được tốc độ hút ẩm gần 0 và có thể báo máy chạy mà RH không giảm & Lắp máy hút ẩm thật, chạy thử nhiều ngày để đo tốc độ thật của phòng \\
+    Liên động chỉ bằng phần mềm & Một lỗi phần mềm có thể bật cả hai tải & Với quạt mini, cả hai tải đều là DC nên thêm được liên động bằng dây: cấp nguồn quạt qua tiếp điểm NC của relay phun sương \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-% ------------------------------------------------------------------ 10
+% ------------------------------------------------------------------ 11
 \chapter{Kết luận}
 
 Nhóm đã xây dựng một hệ thống cân bằng độ ẩm chạy trên ESP32 thật, tự giữ RH trong dải 40--50\% cả khi mất mạng, được giám sát và điều khiển qua broker MQTT riêng có xác thực và phân quyền. An toàn được đặt trong firmware chứ không phụ thuộc người dùng: liên động, giới hạn cứng, bảo vệ máy nén và trạng thái lỗi.
 
-Trang web biến số đo thành thông tin dễ hiểu: mức tiện nghi theo các chuẩn ASHRAE, WHO, NWS và NOAA, dự báo RH 60 phút tới và lời khuyên từ lịch sử. Quá trình tích hợp cũng phát hiện và sửa một lỗi thời gian trong firmware vốn khiến chế độ Manual không giữ được.
+Trang web biến số đo thành thông tin dễ hiểu: mức tiện nghi theo các chuẩn ASHRAE, WHO, NWS và NOAA, dự báo RH 60 phút tới bằng mô hình theo trạng thái máy, và lời khuyên từ lịch sử. Quá trình tích hợp cũng phát hiện và sửa một lỗi thời gian trong firmware vốn khiến chế độ Manual không giữ được.
 
-Bước tiếp theo là lắp tải thật, bật TLS và đưa lịch sử lên máy chủ (InfluxDB, Grafana) để phân tích nhiều ngày.
+Bước tiếp theo là thay quạt mini bằng máy hút ẩm thật, bật TLS và đưa lịch sử lên máy chủ (InfluxDB, Grafana) để phân tích nhiều ngày.
 
-% ------------------------------------------------------------------ TLTK
-\begin{thebibliography}{9}
-  \bibitem{ashrae55} ANSI/ASHRAE Standard 55-2020, \emph{Thermal Environmental Conditions for Human Occupancy}.
-  \bibitem{iso7730} ISO 7730:2005, \emph{Ergonomics of the thermal environment}.
-  \bibitem{sterling} E.~M. Sterling, A.~Arundel, T.~D. Sterling, ``Criteria for human exposure to humidity in occupied buildings'', \emph{ASHRAE Transactions}, 91(1), 1985.
-  \bibitem{who} WHO, \emph{Guidelines for Indoor Air Quality: Dampness and Mould}, 2009.
-  \bibitem{rothfusz} L.~P. Rothfusz, ``The Heat Index Equation'', NWS Technical Attachment SR 90-23, 1990.
-  \bibitem{magnus} O.~A. Alduchov, R.~E. Eskridge, ``Improved Magnus form approximation of saturation vapor pressure'', \emph{J. Appl. Meteor.}, 35, 1996.
-  \bibitem{mqtt} OASIS, \emph{MQTT Version 3.1.1}, 2014.
-  \bibitem{mosquitto} Eclipse Mosquitto, \emph{mosquitto.conf man page}, \url{https://mosquitto.org/man/mosquitto-conf-5.html}.
-\end{thebibliography}
+% % ------------------------------------------------------------------ TLTK
+% \begin{thebibliography}{9}
+%   \bibitem{ashrae55} ANSI/ASHRAE Standard 55-2020, \emph{Thermal Environmental Conditions for Human Occupancy}.
+%   \bibitem{iso7730} ISO 7730:2005, \emph{Ergonomics of the thermal environment}.
+%   \bibitem{sterling} E.~M. Sterling, A.~Arundel, T.~D. Sterling, ``Criteria for human exposure to humidity in occupied buildings'', \emph{ASHRAE Transactions}, 91(1), 1985.
+%   \bibitem{who} WHO, \emph{Guidelines for Indoor Air Quality: Dampness and Mould}, 2009.
+%   \bibitem{rothfusz} L.~P. Rothfusz, ``The Heat Index Equation'', NWS Technical Attachment SR 90-23, 1990.
+%   \bibitem{magnus} O.~A. Alduchov, R.~E. Eskridge, ``Improved Magnus form approximation of saturation vapor pressure'', \emph{J. Appl. Meteor.}, 35, 1996.
+%   \bibitem{mqtt} OASIS, \emph{MQTT Version 3.1.1}, 2014.
+%   \bibitem{mosquitto} Eclipse Mosquitto, \emph{mosquitto.conf man page}, \url{https://mosquitto.org/man/mosquitto-conf-5.html}.
+% \end{thebibliography}
 
 \end{document}
