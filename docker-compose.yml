@@ -1,4 +1,5 @@
-# Dịch vụ dự kiến còn lại: RabbitMQ, InfluxDB, Node-RED và Grafana.
+# Broker MQTT và trang web điều khiển. Lưu lịch sử trên máy chủ (ingest, RabbitMQ,
+# writer, InfluxDB) là hướng phát triển, chưa khai báo ở đây.
 services:
   mosquitto:
     image: eclipse-mosquitto:2.0

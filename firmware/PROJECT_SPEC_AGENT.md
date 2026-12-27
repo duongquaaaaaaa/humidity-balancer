@@ -454,7 +454,7 @@ Hardware-only checks: with loads unplugged, relays stay OFF at boot and click co
 1. Working prototype: ESP32 + DHT sensor + OLED + 2-channel relay + mist maker + dehumidifier.
 2. Firmware with Auto/Manual control, FSM, timers (incl. compressor protection), hard limits and fault handling.
 3. MQTT integration with metadata, telemetry, state, commands, acknowledgements and LWT (secured for the real deployment).
-4. Optional dashboard (Node-RED, Grafana) reading the MQTT topics.
+4. Web dashboard (`dashboard/web/`) reading the MQTT topics and sending commands.
 5. Calibration and test results showing the achieved RH accuracy and stable control.
 6. Final documentation: this spec, wiring diagrams, bill of materials with real prices.
 

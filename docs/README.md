@@ -4,8 +4,8 @@ Thư mục chứa báo cáo và slide thuyết trình viết bằng LaTeX. Sơ �
 
 | Đường dẫn | Nội dung |
 | --- | --- |
-| [`report/main.tex`](report/main.tex) | Báo cáo đồ án (lớp `report`, 10 chương) |
-| [`slides/slides.tex`](slides/slides.tex) | Slide Beamer 16:9 (theme metropolis), mỗi slide ghi người trình bày |
+| [`report/main.tex`](report/main.tex) | Báo cáo đồ án (lớp `report`, 11 chương, có chương Bảo mật) |
+| [`slides/slides.tex`](slides/slides.tex) | Slide Beamer 16:9 (theme Madrid, màu mặc định), mỗi slide ghi người trình bày |
 | [`common/`](common/) | Phần dùng chung: màu, sơ đồ kiến trúc và máy trạng thái (TikZ) |
 | [`figures/`](figures/) | Ảnh chụp trang web (dữ liệu minh họa) |
 

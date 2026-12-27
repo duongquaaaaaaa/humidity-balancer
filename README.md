@@ -2,9 +2,14 @@
 
 **Hệ thống cân bằng độ ẩm tự động cho phòng kín · Nhóm 12 “Tam đại con gà”**
 
-Humidity Balancer là đồ án IoT trong lĩnh vực Smart Home. ESP32 đọc độ ẩm tương đối (RH) và nhiệt độ từ cảm biến DHT11 (DHT22 trong mô phỏng), điều khiển máy phun sương hoặc máy hút ẩm qua relay để giữ độ ẩm trong dải mặc định **40–50% RH**, với điểm đích **45% RH**. Vòng điều khiển chạy trên ESP32 để chế độ Auto tiếp tục hoạt động khi mất Wi-Fi. Dashboard dùng MQTT để theo dõi, nhận cảnh báo và gửi lệnh từ xa.
+Humidity Balancer là đồ án IoT trong lĩnh vực Smart Home. ESP32 đọc độ ẩm tương đối (RH) và nhiệt độ từ cảm biến DHT11 (DHT22 trong mô phỏng), điều khiển máy phun sương hoặc máy hút ẩm qua relay để giữ độ ẩm trong dải mặc định **40–50% RH**, với điểm đích **45% RH**. Vòng điều khiển chạy trên ESP32 để chế độ Auto tiếp tục hoạt động khi mất Wi-Fi. Một trang web kết nối broker MQTT để theo dõi, nhận cảnh báo, dự báo độ ẩm và gửi lệnh từ xa.
 
-**Trạng thái kho:** Firmware ESP32 (dự án PlatformIO trong [`firmware/`](firmware/)) đã biên dịch được và bản `bench` chạy trên ESP32 thật với cảm biến, OLED và module relay. Máy phun sương và máy hút ẩm chưa được lắp nên chưa thử với tải thật. Broker Mosquitto riêng (xác thực và ACL, chưa TLS) đã có cấu hình Docker Compose trong [`server/mosquitto/`](server/mosquitto/), để ESP32 nhận lệnh qua Wi-Fi trong mạng LAN, cùng trang web điều khiển trong [`dashboard/web/`](dashboard/README.md). Các dịch vụ máy chủ khác và dashboard vẫn đang ở giai đoạn thiết kế.
+**Trạng thái kho:** Hệ thống đã chạy đầu cuối trên phần cứng thật trong mạng LAN:
+- **Firmware** ESP32 (PlatformIO, [`firmware/`](firmware/)) chạy với cảm biến, OLED và module relay.
+- **Broker** Mosquitto riêng ([`server/mosquitto/`](server/mosquitto/)) có xác thực và ACL, chưa có TLS.
+- **Trang web điều khiển** ([`dashboard/web/`](dashboard/README.md)) do nginx phục vụ. Broker và trang web chạy bằng Docker Compose.
+
+Máy hút ẩm chưa mua nên chưa thử với tải thật. Báo cáo và slide LaTeX nằm trong [`docs/`](docs/README.md).
 
 ## Kiến trúc hệ thống
 
@@ -12,21 +17,26 @@ Humidity Balancer là đồ án IoT trong lĩnh vực Smart Home. ESP32 đọc �
 flowchart TB
     Hardware["1. Thiết bị<br/>DHT11, OLED và hai relay"]
     ESP["2. Gateway<br/>ESP32 · điều khiển cục bộ"]
-    Broker["3. Máy chủ<br/>MQTT broker"]
-    History["Python ingest → RabbitMQ<br/>→ Python writer → InfluxDB"]
-    Dashboard["4. Ứng dụng<br/>Node-RED Dashboard"]
-    Grafana["4. Ứng dụng<br/>Grafana"]
+    Broker["3. Máy chủ<br/>Mosquitto (Docker)"]
+    Web["4. Ứng dụng<br/>Trang web điều khiển (nginx)"]
 
     Hardware <-->|"1-wire / I2C / GPIO"| ESP
     ESP <-->|"MQTT · 1883"| Broker
-    Broker <-->|"MQTT qua WSS"| Dashboard
-    Broker -->|"MQTT"| History
-    History -->|"HTTP(S)"| Grafana
+    Broker <-->|"MQTT qua WebSocket · 9001"| Web
 ```
 
 - **Thiết bị và gateway.** DHT11 nối GPIO 4, OLED SSD1306 nối I2C (GPIO 21/22, địa chỉ `0x3C`), relay máy phun sương ở GPIO 26 và relay máy hút ẩm ở GPIO 27. Firmware dùng Arduino cho ESP32, đọc cảm biến mỗi 5 giây bằng `millis()`, lọc số đo (loại bỏ bước nhảy trên 10% RH, trung vị 3 mẫu, cộng offset hiệu chuẩn) và tính điểm sương từ RH và nhiệt độ.
-- **Máy chủ.** Các dịch vụ chạy bằng Docker Compose. Tiến trình ingest nhận MQTT, kiểm tra JSON rồi đưa dữ liệu vào RabbitMQ qua AMQP 0-9-1. Hàng đợi bền vững và bản tin persistent giữ các bản tin đã vào hàng đợi khi tiến trình ghi tạm dừng. Tiến trình ghi chỉ xác nhận bản tin sau khi ghi thành công vào InfluxDB qua HTTP.
-- **Ứng dụng.** Node-RED hiển thị số liệu, trạng thái máy và cảnh báo theo thời gian thực, đồng thời gửi lệnh điều khiển. Grafana hiển thị lịch sử RH và nhiệt độ.
+- **Máy chủ.** Docker Compose chạy hai dịch vụ:
+  - Broker Mosquitto: không cho kết nối ẩn danh, phân quyền topic bằng ACL, giữ bản tin retained khi khởi động lại.
+  - nginx: phục vụ trang web ở cổng 8080.
+- **Ứng dụng.** Trang HTML tĩnh kết nối thẳng broker qua MQTT over WebSocket, không cần backend. Trang có các chức năng:
+  - Hiển thị số liệu, trạng thái máy và cảnh báo theo thời gian thực.
+  - Đánh giá tiện nghi theo các chuẩn ASHRAE 55, WHO, NWS, NOAA.
+  - Dự báo RH theo trạng thái máy.
+  - Phân tích 24 giờ và đưa lời khuyên.
+  - Gửi lệnh điều khiển, có nhật ký lệnh.
+
+  Lịch sử lưu trong trình duyệt (tối đa 7 ngày).
 
 ## Điều khiển độ ẩm
 
@@ -39,7 +49,7 @@ Ngưỡng bật và tắt khác nhau tạo độ trễ (hysteresis), giúp relay
 
 - **Liên động và khởi động.** Chỉ một máy được phép chạy tại một thời điểm. Khi khởi động lại, cả hai relay ở trạng thái tắt cho đến khi có số đo hợp lệ và hết thời gian chờ khởi động 30 giây.
 - **Bảo vệ ưu tiên.** Tắt máy phun sương khi RH ≥ 70%. Tắt máy hút ẩm khi RH ≤ 30%. Nếu không có số đo hợp lệ trong 60 giây, tắt cả hai máy và vào `FAULT`; thoát `FAULT` bằng lệnh `reset_fault`.
-- **Điều khiển tay.** Lệnh bật tay mặc định hết hạn sau 30 phút (đặt được 1–240 phút qua `duration_min`) rồi hệ thống trở về Auto. Liên động và giới hạn an toàn áp dụng ở cả hai chế độ.
+- **Điều khiển tay.** Lệnh bật/tắt tay có hiệu lực ngay, không phải chờ thời gian chạy/nghỉ tối thiểu hay 60 giây chuyển máy. Ngoại lệ duy nhất là 3 phút nghỉ của máy hút ẩm (bảo vệ máy nén). Chế độ tay mặc định hết hạn sau 30 phút (đặt được 1–240 phút qua `duration_min`) rồi hệ thống trở về Auto. Liên động và giới hạn an toàn áp dụng ở cả hai chế độ.
 - **Cảnh báo.** Firmware báo `sensor_fault` (lỗi cảm biến), `wifi_lost` (mất Wi-Fi) và `mold_risk` (nguy cơ nấm mốc khi RH duy trì trên 70% quá một giờ, hoặc nhiệt độ cách điểm sương dưới 2 °C).
 - **Chỉ số tiện nghi.** Từ chỉ số nhiệt, điểm sương và RH, firmware xếp loại `GOOD`/`OK`/`POOR`/`BAD` và hiển thị khuôn mặt động trên OLED. Chỉ số này chỉ để hiển thị và gửi telemetry, không điều khiển relay.
 
@@ -93,22 +103,30 @@ Máy hút ẩm phải tự chạy lại khi được cấp điện trở lại, 
 
 1. **Mô phỏng Wokwi.** Dùng DHT22, OLED và hai module relay với LED xanh (phun sương) và đỏ (hút ẩm) trên tiếp điểm NO. Build bằng `pio run -e wokwi`. Với Auto và bộ định thời đã sẵn sàng, đặt RH lần lượt ở 35%, 45%, 55% và 45%. Kiểm tra máy tương ứng bật khi vượt ngưỡng khởi động, tắt ở điểm đích sau khi thỏa thời gian chạy tối thiểu và hai LED không sáng đồng thời.
 2. **Theo dõi bằng MQTTX.** Đăng ký `home/humidity/#` để xem telemetry và trạng thái. Ngắt kết nối mô phỏng để kiểm tra LWT. Trong mô phỏng mất Wi-Fi, kiểm tra vòng điều khiển cục bộ vẫn chạy.
-3. **Tích hợp máy chủ và dashboard.** Kiểm tra lịch sử trên Grafana, phản hồi lệnh hợp lệ và lệnh bị từ chối trên Node-RED. Tạm dừng tiến trình ghi để kiểm tra các bản tin đã vào hàng đợi được xử lý khi tiến trình chạy lại.
+3. **Broker và trang web.** Chạy `docker compose up -d`, mở `http://<IP máy chủ>:8080`. Kiểm tra số liệu cập nhật, lệnh hợp lệ được OK và lệnh vi phạm bị từ chối kèm lý do trong nhật ký lệnh, trạng thái offline khi rút điện ESP32 (LWT). Kết nối không tài khoản hoặc sai mật khẩu phải bị broker từ chối.
 4. **Thử trên phần cứng.** Chạy bản `bench` (bộ định thời ngắn) trước khi nối tải, sau đó dùng `esp32dev`. Hiệu chỉnh cảm biến với ẩm kế tham chiếu bằng lệnh `calibrate`. Kiểm tra mất số đo, khởi động lại và điều khiển trong phòng thực tế.
 
 Mục tiêu kiểm thử gồm phản hồi lệnh **≤ 2 giây** trong điều kiện mạng bình thường và dashboard cập nhật dữ liệu **≤ 30 giây**.
 
 ## Cấu trúc kho
 
-Các thư mục dưới đây có hướng dẫn ngắn cho từng phần. Các dịch vụ sẽ được khai báo trong Compose khi có cấu hình triển khai.
+Các thư mục dưới đây có hướng dẫn ngắn cho từng phần.
 
 | Đường dẫn | Nội dung |
 | --- | --- |
 | [`firmware/`](firmware/) | Firmware ESP32 (PlatformIO), cấu hình mô phỏng Wokwi và đặc tả |
 | [`server/mosquitto/`](server/mosquitto/) | Cấu hình broker Mosquitto, ACL và script tạo tài khoản |
-| [`server/ingest/`](server/ingest/) | Nhận MQTT, kiểm tra JSON và đưa bản tin vào RabbitMQ |
-| [`server/writer/`](server/writer/) | Nhận bản tin từ RabbitMQ và ghi vào InfluxDB |
-| [`dashboard/`](dashboard/) | Trang web điều khiển qua MQTT/WebSocket; sau này thêm flow Node-RED và Grafana |
-| [`docs/`](docs/) | Sơ đồ đấu nối và tài liệu kiểm thử |
-| [`docker-compose.yml`](docker-compose.yml) | Khung khai báo dịch vụ máy chủ |
-| [`.env.example`](.env.example) | Mẫu biến môi trường cho dịch vụ máy chủ |
+| [`dashboard/`](dashboard/) | Trang web điều khiển qua MQTT/WebSocket |
+| [`docs/`](docs/) | Báo cáo và slide thuyết trình (LaTeX), kèm bản PDF |
+| [`docker-compose.yml`](docker-compose.yml) | Dịch vụ Mosquitto và nginx (trang web) |
+| [`server/ingest/`](server/ingest/), [`server/writer/`](server/writer/) | Dự kiến, chưa có mã: lưu lịch sử trên máy chủ (xem bên dưới) |
+| [`.env.example`](.env.example) | Mẫu biến môi trường cho các dịch vụ dự kiến đó |
+
+## Hướng phát triển
+
+- **Lưu lịch sử trên máy chủ.** Hiện lịch sử nằm trong `localStorage` của từng trình duyệt: chỉ ghi khi trang đang mở, và mỗi máy có một bản riêng. Hướng dự kiến:
+  - Một tiến trình trên máy chủ ghi số liệu MQTT vào cơ sở dữ liệu (InfluxDB) liên tục, kể cả khi không ai mở trang. Theo thiết kế ban đầu: ingest → RabbitMQ → writer, writer chỉ xác nhận bản tin sau khi ghi thành công.
+  - Trang web đọc lịch sử từ máy chủ qua một API nhỏ thay vì từ trình duyệt, nên mọi máy thấy chung một lịch sử và dự báo có đủ dữ liệu nhiều ngày.
+  - Không cần Grafana, vì trang web đã có biểu đồ và phân tích.
+- **TLS** cho MQTT (cổng 8883) và WebSocket (WSS); firmware dùng `WiFiClientSecure`.
+- **Kiểm thử với tải thật** khi có máy hút ẩm.

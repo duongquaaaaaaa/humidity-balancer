@@ -10,7 +10,7 @@ ESP32 + DHT11 (hoặc DHT22) + OLED SSD1306 + relay 2 kênh (máy phun sương 1
 3. Chép `include/secrets.h.example` thành `include/secrets.h` (không commit) và sửa:
    - `WIFI_SSID`, `WIFI_PASS`: WiFi 2.4 GHz. Nếu để `YOUR_WIFI_SSID` thì thiết bị chạy offline, vẫn tự điều khiển được.
    - `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS`: broker riêng trong mạng LAN, xem [`server/mosquitto/README.md`](../server/mosquitto/README.md). Nếu không đặt `MQTT_HOST`, ESP32 tắt MQTT (vẫn tự điều khiển tại chỗ), không bao giờ tự nối tới broker công cộng.
-4. Trong `include/config.h`, `DEVICE_ID` phải trùng `MQTT_USER`. Nếu dùng broker công cộng thì đặt tên riêng, vì ai cũng thấy.
+4. Trong `include/config.h`, `DEVICE_ID` phải trùng `MQTT_USER`. Bản mô phỏng Wokwi dùng broker công cộng nên `DEVICE_ID` của nó phải là tên riêng, vì ai cũng thấy.
 
 ## 2. Nạp vào ESP32
 
@@ -70,6 +70,8 @@ Có thể theo dõi bằng MQTT Explorer hoặc `mosquitto_sub` với tài kho�
 ## 6. Thời gian bảo vệ máy nén
 
 Khi chạy thật (`esp32dev`), máy hút ẩm đã bật thì chạy ít nhất 5 phút, đã tắt thì nghỉ ít nhất 3 phút mới được bật lại, để bảo vệ máy nén. OLED hiện `Min on ...s` hoặc `Dehum rest ...s` trong lúc chờ. Bản `bench` rút ngắn còn 10 giây.
+
+Ở chế độ Manual, lệnh bật/tắt tay có hiệu lực ngay, không chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm: bật lại máy hút ẩm khi chưa nghỉ đủ sẽ bị từ chối (`compressor protection`).
 
 ## 7. Màn hình OLED và mặt cười
 
