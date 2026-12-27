@@ -27,7 +27,6 @@ const pending = new Map(); // cmd_id -> { li, timer }
 let client = null;
 let everConnected = false;
 let selected = null;
-let thDirty = false;
 let calDirty = false;
 
 // ---------------------------------------------------------------- lưu trữ
@@ -40,6 +39,29 @@ const getPass = () => sessionStorage.getItem(PASS_KEY) || "";
 const setPass = (p) => (p ? sessionStorage.setItem(PASS_KEY, p) : sessionStorage.removeItem(PASS_KEY));
 function save(obj) {
   localStorage.setItem(STORE, JSON.stringify({ ...loadSaved(), ...obj }));
+}
+
+// ---------------------------------------------------------------- nền sáng/tối
+const THEME_KEY = STORE + ":theme";
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  // nút ghi chế độ sẽ chuyển sang
+  $("themeBtn").textContent = theme === "dark" ? "☀️ Nền sáng" : "🌙 Nền tối";
+}
+function initTheme() {
+  const root = document.documentElement;
+  applyTheme(root.dataset.theme);
+  $("themeBtn").onclick = () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch {}
+    applyTheme(next);
+  };
+  // chưa tự chọn thì đổi theo hệ thống
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch {}
+    if (!saved) applyTheme(e.matches ? "dark" : "light");
+  });
 }
 
 // ---------------------------------------------------------------- đăng nhập
@@ -302,7 +324,7 @@ function initControls() {
   $("deviceSelect").onchange = (e) => {
     selected = e.target.value;
     save({ device: selected });
-    thDirty = calDirty = false;
+    calDirty = false;
     render();
   };
 
@@ -324,18 +346,7 @@ function initControls() {
 
   $("resetFaultBtn").onclick = () => sendCmd({ cmd: "reset_fault" });
 
-  ["thLow", "thTarget", "thHigh"].forEach((id) => $(id).addEventListener("input", () => { thDirty = true; }));
   $("calOffset").addEventListener("input", () => { calDirty = true; });
-
-  $("thForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const low = Number($("thLow").value), target = Number($("thTarget").value), high = Number($("thHigh").value);
-    const err = high - low < 5 ? "Cao − thấp phải ≥ 5"
-      : !(low < target && target < high) ? "Cần thấp < đích < cao"
-      : (low < 20 || high > 80) ? "Ngưỡng phải nằm trong 20–80" : null;
-    if (err) { toast(err); return; }
-    sendCmd({ cmd: "set_threshold", low, target, high }, () => { thDirty = false; });
-  });
 
   $("calForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -392,7 +403,7 @@ function render() {
     div.textContent = text;
     alerts.append(div);
   };
-  if (selected && st.online === false) addAlert("ESP32 đang offline (mất kết nối broker). Vòng điều khiển cục bộ vẫn chạy.", "warn");
+  if (selected && st.online === false) addAlert("ESP32 đang offline (mất kết nối broker). ESP32 tự về Auto và tiếp tục giữ độ ẩm.", "warn");
   for (const a of st.alerts || []) addAlert(ALERT_TEXT[a] || a, a === "wifi_lost" ? "warn" : "");
 
   // số đo
@@ -431,8 +442,8 @@ function render() {
   $("modeHint").textContent = booting
     ? "ESP32 đang khởi động (chờ số đo ổn định, khoảng 30 giây). Sau đó mới đổi chế độ được."
     : st.mode === "manual"
-    ? "Manual: bật tắt bằng tay. Hết thời gian bật tay, ESP32 tự về Auto."
-    : "Auto: ESP32 tự bật tắt máy theo ngưỡng. Chuyển sang Manual để bật tắt bằng tay.";
+    ? "Manual: bật tắt bằng tay. Hết thời gian bật tay hoặc mất kết nối server, ESP32 tự về Auto."
+    : "Auto: ESP32 tự bật tắt máy theo khung phù hợp với nhiệt độ phòng. Chuyển sang Manual để bật tắt bằng tay.";
 
   // máy
   for (const dev of ["mist", "dehum"]) {
@@ -446,14 +457,32 @@ function render() {
   $("resetFaultBtn").hidden = st.fsm !== "FAULT";
   $("resetFaultBtn").disabled = !canCmd;
 
+  renderFrame(th, tel);
+
   // cài đặt: không ghi đè khi người dùng đang sửa
-  if (th && !thDirty) {
-    $("thLow").value = th.low;
-    $("thTarget").value = th.target;
-    $("thHigh").value = th.high;
-  }
   if (typeof st.rh_offset === "number" && !calDirty) $("calOffset").value = st.rh_offset;
-  document.querySelectorAll("#thForm button, #calForm button").forEach((b) => { b.disabled = !canCmd; });
+  document.querySelectorAll("#calForm button").forEach((b) => { b.disabled = !canCmd; });
+}
+
+// ---------------------------------------------------------------- khung phù hợp
+// Độ ẩm: ESP32 tính theo nhiệt độ phòng. Nhiệt độ: vùng tiện nghi ASHRAE 55 như trong comfort.js.
+const T_FRAME = { low: 23, high: 27 };
+function renderFrame(th, tel) {
+  const show = (key, v, lo, hi, unit, below, above) => {
+    if (typeof v !== "number" || lo == null) return;
+    const off = v < lo ? lo - v : v > hi ? v - hi : 0;
+    $(key + "Lv").className = "lv lv" + (off ? 1 : 0);
+    $(key).textContent = `${lo}–${hi}${unit}`;
+    $(key + "Txt").textContent = `Hiện tại ${v.toFixed(1)}${unit}: `
+      + (off ? `${v < lo ? below : above} khung ${off.toFixed(1)}${unit}` : "nằm trong khung");
+  };
+  show("frRh", tel.rh, th && th.low, th && th.high, "%", "khô hơn", "ẩm hơn");
+  show("frT", tel.t, T_FRAME.low, T_FRAME.high, " °C", "mát hơn", "nóng hơn");
+  if (th) {
+    $("frameHint").textContent = (typeof th.ref_t === "number" ? `Khung độ ẩm được ESP32 tính cho phòng ${th.ref_t.toFixed(1)} °C. ` : "")
+      + `Ở Auto: dưới ${th.low}% bật phun sương, trên ${th.high}% bật quạt hút ẩm, về ${th.target}% thì tắt. `
+      + "Phòng càng nóng, mức trên càng hạ để không bị oi. Nhiệt độ chỉ để theo dõi, hệ thống không làm mát hay sưởi.";
+  }
 }
 
 // ---------------------------------------------------------------- mặt biểu cảm
@@ -542,7 +571,7 @@ const VIEW_FUTURE_MS = 60 * 60e3;
 
 // Mô hình theo trạng thái máy: mỗi trạng thái (0 tắt, 1 phun sương, 2 hút ẩm)
 // có một tốc độ đổi RH riêng, đo từ lịch sử; mô phỏng từng phút tới trước theo
-// đúng luật bật tắt của ESP32 (bản esp32dev).
+// đúng luật bật tắt của ESP32, với bộ định thời của bản firmware đang chạy.
 const SIM_STEP_MIN = 1;
 const SIM_HORIZON_MIN = 120;          // mô phỏng 2 giờ, hiển thị 60 phút
 const SEG_MIN_MS = 8 * 60e3;          // chỉ học từ đoạn chạy liên tục ≥ 8 phút
@@ -551,8 +580,11 @@ const LIVE_MIN_MS = 5 * 60e3;         // trạng thái hiện tại kéo dài �
 // Giá trị mặc định khi chưa đủ lịch sử (%RH mỗi giờ) và độ bất định của chúng
 const PRIOR_RATE = { 0: 0, 1: 6, 2: -6 };
 const PRIOR_SE = 4;
-// Thời gian tối thiểu của firmware esp32dev (phút)
-const FW = { mistMinOn: 1, mistMinOff: 1, dehumMinOn: 5, dehumMinOff: 3, lockout: 1, hardMist: 70, hardDehum: 30 };
+// Luật của firmware: giới hạn cứng (%RH) và thời gian tối thiểu (phút).
+// meta.sim_timers = true khi ESP32 chạy bản bench/wokwi (bộ định thời rút ngắn).
+const FW = { hardMist: 70, hardDehum: 30 };
+const FW_TIMERS = { mistMinOn: 1, mistMinOff: 1, dehumMinOn: 0, dehumMinOff: 3, lockout: 1 };
+const FW_TIMERS_SHORT = { mistMinOn: 10 / 60, mistMinOff: 10 / 60, dehumMinOn: 0, dehumMinOff: 10 / 60, lockout: 5 / 60 };
 const STATE_NAME = { 0: "tắt máy", 1: "phun sương", 2: "hút ẩm" };
 const histKey = (id) => STORE + ":hist:" + id;
 const histCache = new Map();
@@ -699,7 +731,7 @@ function stateTimes(h, now) {
 }
 
 // Mô phỏng RH từng phút tới trước theo luật điều khiển của ESP32
-function simulate(h, st, now, th) {
+function simulate(h, st, now, th, timers) {
   const pts = h.filter((p) => now - p[0] <= FIT_MS);
   if (pts.length < 6 || pts[pts.length - 1][0] - pts[0][0] < MIN_SPAN_MS) return null;
 
@@ -748,11 +780,11 @@ function simulate(h, st, now, th) {
     if (mist && y >= FW.hardMist) set("mist", false, "RH chạm 70%, giới hạn an toàn");
     if (dehum && y <= FW.hardDehum) set("dehum", false, "RH chạm 30%, giới hạn an toàn");
     if (auto) {
-      if (mist && y >= th.target && m - tMist >= FW.mistMinOn) set("mist", false, `RH lên ${th.target}%`);
-      if (dehum && y <= th.target && m - tDehum >= FW.dehumMinOn) set("dehum", false, `RH về ${th.target}%`);
+      if (mist && y >= th.target && m - tMist >= timers.mistMinOn) set("mist", false, `RH lên ${th.target}%`);
+      if (dehum && y <= th.target && m - tDehum >= timers.dehumMinOn) set("dehum", false, `RH về ${th.target}%`);
       if (!mist && !dehum) {
-        if (y < th.low && m - tMist >= FW.mistMinOff && m - tDehum >= FW.lockout) set("mist", true, `RH dưới ${th.low}%`);
-        else if (y > th.high && m - tDehum >= FW.dehumMinOff && m - tMist >= FW.lockout) set("dehum", true, `RH vượt ${th.high}%`);
+        if (y < th.low && m - tMist >= timers.mistMinOff && m - tDehum >= timers.lockout) set("mist", true, `RH dưới ${th.low}%`);
+        else if (y > th.high && m - tDehum >= timers.dehumMinOff && m - tMist >= timers.lockout) set("dehum", true, `RH vượt ${th.high}%`);
       }
     }
     path.push({ m, y, err: Math.sqrt(sigma ** 2 + drift ** 2), s: (mist ? 1 : 0) | (dehum ? 2 : 0) });
@@ -804,7 +836,7 @@ function renderInsights(st, cur) {
   } else {
     $("anCoverage").textContent = `dựa trên ${hrs(stats.coverageH)} số liệu từ ${hm(stats.since)}`;
     tile("RH lý tưởng 40–60%", `${Math.round(stats.ideal * 100)}%`, "thời gian");
-    tile(`Trong ngưỡng ${th.low}–${th.high}%`, `${Math.round(stats.inBand * 100)}%`, "thời gian");
+    tile(`Trong khung ${th.low}–${th.high}%`, `${Math.round(stats.inBand * 100)}%`, "thời gian");
     tile("RH trung bình", `${stats.rhAvg.toFixed(1)}%`, `${stats.rhMin.v}–${stats.rhMax.v}%`);
     tile("RH cao nhất", `${stats.rhMax.v}%`, "lúc " + hm(stats.rhMax.t));
     if (stats.tAvg != null) tile("Nhiệt độ TB", `${stats.tAvg.toFixed(1)} °C`, `cao nhất ${stats.tMax.toFixed(1)}`);
@@ -829,7 +861,8 @@ function renderForecast(d, st) {
   const now = Date.now();
   const h = selected ? getHistory(selected) : [];
   const th = st.threshold || { low: 40, target: 45, high: 50 };
-  const sim = simulate(h, st, now, th);
+  const timers = d.meta && d.meta.sim_timers ? FW_TIMERS_SHORT : FW_TIMERS;
+  const sim = simulate(h, st, now, th, timers);
   const msg = $("fcMsg");
   msg.className = "fc-msg";
 
@@ -972,6 +1005,7 @@ function toast(text) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
+initTheme();
 initLogin();
 initControls();
 renderLog();

@@ -25,8 +25,9 @@ There are no unit tests. Verification is the manual test plan in spec Section 10
 
 `loop()` runs in this order: sample the sensor (every `SAMPLE_MS`), `serialStep`, `networkStep` (WiFi/MQTT reconnect without blocking, then `mqtt.loop`), `processPending`, `controlStep`, then status, telemetry and OLED publishing on their own periods.
 
-- **MQTT messages are queued, not handled in the callback.** `mqttCallback` copies payloads into `pending[]` because PubSubClient reuses its buffer when we publish acks. Serial and MQTT `cmd` share one `processCommand`. The retained `config` topic goes through `processConfigMessage` (no `cmd_id`, applied all-or-nothing).
+- **MQTT messages are queued, not handled in the callback.** `mqttCallback` copies payloads into `pending[]` because PubSubClient reuses its buffer when we publish acks. Serial and MQTT `cmd` share one `processCommand`. The retained `config` topic goes through `processConfigMessage` (no `cmd_id`, only `rh_offset`).
 - **Sensor pipeline:** reject invalid readings and jumps over 10 % RH (`prevRawH` is always updated, so a real step change passes on the next sample). Then median-of-3, then `rh_offset`. `haveReading` means the filter is full and gates control. `everReading` gates display and hard limits.
+- **Auto band** (`updateBand`): low/target/high come from the room temperature (`BAND_*` in `config.h`, spec 6.2), recomputed only on a 1 C change. Users cannot set them: `set_threshold` is refused and only `rh_offset` is stored.
 - **FSM:** `BOOT_DELAY` → `IDLE`/`HUMIDIFYING`/`DEHUMIDIFYING` (derived from the actuators each step) and `FAULT` (stale sensor for 60 s; leave via `reset_fault` → `enterBootDelay`).
 - **Status publishing** is driven by change detection on `statusSignature()` plus a 30 s heartbeat. A new field that should trigger a publish must be added to the signature.
 - **Comfort index** (`updateComfort`, `drawFace`): heat index + dew point + RH band produce GOOD/OK/POOR/BAD and an animated OLED face. It is display/telemetry only and must never drive the relays. The OLED redraws every 120 ms with I2C at 400 kHz, so keep `oledStep` cheap.
@@ -35,7 +36,7 @@ There are no unit tests. Verification is the manual test plan in spec Section 10
 ### Safety invariants (never break these)
 
 - All relay switching goes through `switchOn`/`switchOff`. The interlock, hard limits, min ON/OFF times and the lockout between appliances are checked in `onBlocker`. Never `digitalWrite` the relay pins anywhere else.
-- Hard limits apply in every mode: mist is OFF at RH ≥ 70 %, dehumidifier OFF at RH ≤ 30 %. Forced OFF (`force=true`: hard limit, fault) bypasses min ON. Manual OFF commands do not.
+- Hard limits apply in every mode: mist is OFF at RH ≥ 70 %, dehumidifier OFF at RH ≤ 30 %. Forced OFF (`force=true`: hard limit, fault, Manual OFF) bypasses min ON. A Manual ON skips min OFF and the lockout, including the dehumidifier min OFF.
 - Outputs are written OFF before `pinMode` in `setup()`. The relay level is set by `OUTPUT_ACTIVE_LOW` in `writeOutput`.
-- Dehumidifier min OFF (3 min real) is compressor protection. Don't shorten it for the `esp32dev` build. The old fan effectiveness test and fan lockout were removed on purpose (spec 6.6).
+- Dehumidifier min OFF (3 min real) is compressor protection and applies in Auto only (there is no min ON, by user choice). Don't shorten it for the `esp32dev` build. The old fan effectiveness test and fan lockout were removed on purpose (spec 6.6).
 - Hardware: the load side is not tied to ESP32 GND, and loads are switched through NO contacts (mist on the 12 V positive wire, a 220 V dehumidifier on live only, spec 5.7).

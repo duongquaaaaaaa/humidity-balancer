@@ -6,7 +6,7 @@ Dự án PlatformIO (Arduino, `espressif32@6.9.0`) cho ESP32 và tệp mô phỏ
 | --- | --- |
 | `src/main.cpp` | Toàn bộ firmware |
 | `src/diag.cpp` | Chương trình chẩn đoán phần cứng (môi trường `diag`) |
-| `include/config.h` | Wi-Fi, MQTT, chân GPIO, loại cảm biến, ngưỡng mặc định |
+| `include/config.h` | Wi-Fi, MQTT, chân GPIO, loại cảm biến, giới hạn của khung độ ẩm tự động |
 | `include/secrets.h.example` | Mẫu Wi-Fi và tài khoản broker riêng; chép thành `secrets.h` (không commit) |
 | `platformio.ini` | Các môi trường `esp32dev`, `bench`, `wokwi`, `diag` |
 | `diagram.json`, `wokwi.toml` | Mạch mô phỏng Wokwi |

@@ -1,7 +1,7 @@
 # Project Spec: Automatic Humidity Balancing System (final design)
 
 **Team:** Group 12 "Tam dai con ga" | **Field:** Smart Home | **Assignment:** IoT Device Design (Assignment 5)
-**Spec version:** v1.2, 2026-11-29: adds the comfort index and animated OLED face (6.10, 6.11). v1.1, 2026-11-26: the exhaust fan is replaced by a dedicated dehumidifier and the sensor in hand is a DHT11 (supersedes the fan design, proposal v2.0 and the `wokwi` / `wokwi_fan` iterations)
+**Spec version:** v1.5, 2026-12-27: Manual returns to Auto when the broker is lost (6.7). v1.4, 2026-12-27: automatic humidity band from room temperature, `set_threshold` removed, dehumidifier min ON removed (6.2, 6.3), Manual commands skip all timers (6.7). v1.2, 2026-11-29: adds the comfort index and animated OLED face (6.10, 6.11). v1.1, 2026-11-26: the exhaust fan is replaced by a dedicated dehumidifier and the sensor in hand is a DHT11 (supersedes the fan design, proposal v2.0 and the `wokwi` / `wokwi_fan` iterations)
 **Audience:** an AI agent (or engineer) that must understand, build, extend or debug this project without any other context.
 
 ---
@@ -25,7 +25,7 @@ An ESP32 reads one **DHT11** (indoor temperature and humidity; a DHT22 is suppor
 
 both switched by a **2-channel relay module** on the positive wire. Control is a **local closed loop with hysteresis, safety interlocks and hard limits**, so it works with no network. The device also shows values on an **OLED**, publishes telemetry and state over **MQTT**, and accepts validated JSON commands (from MQTT or the serial console).
 
-Default comfort band **40-50 % RH**, control target **45 % RH**. Accuracy target: **+/-3 % RH** (see risk R3). The DHT11 (+/-5 % RH, 1 % resolution) cannot meet it; swap to a DHT22 for the final prototype.
+Comfort band **40 % to 50-60 % RH**, computed from room temperature (6.2); the control target is its middle. Accuracy target: **+/-3 % RH** (see risk R3). The DHT11 (+/-5 % RH, 1 % resolution) cannot meet it; swap to a DHT22 for the final prototype.
 
 ### Key design decisions (and why)
 
@@ -33,7 +33,7 @@ Default comfort band **40-50 % RH**, control target **45 % RH**. Accuracy target
 | --- | --- |
 | Single indoor DHT sensor, no outdoor sensor | User choice; simpler and cheaper. |
 | **Dedicated dehumidifier** instead of an exhaust fan | User choice (v1.1). It dries the room regardless of outdoor air, so the fan effectiveness test and fan lockout were removed. |
-| Compressor protection timers (min ON 5 min, min OFF 3 min) | A compressor must not be restarted right after stopping. |
+| Compressor protection timer (min OFF 3 min) | A compressor must not be restarted right after stopping. |
 | No float / water-level sensor | User choice. Mist maker can be damaged by running dry (risk R1). |
 | 2-channel relay module on the positive wire | User choice. Loads are 12 V DC. Relay isolates control side from load side. |
 | Mist maker on 12 V DC | Safety: low-voltage load. The dehumidifier is normally a 220 V appliance (see 5.7 and risk R6). |
@@ -236,17 +236,28 @@ Libraries: `DHT sensor library`, `Adafruit Unified Sensor`, `PubSubClient`, `Ard
 
 | Parameter | Default | Stored in flash (Preferences namespace `humctl4`) |
 | --- | --- | --- |
-| `low` (humidify below) | 40 % | yes |
-| `target` (stop point) | 45 % | yes |
-| `high` (ventilate above) | 50 % | yes |
 | `rh_offset` (calibration) | 0 | yes |
+
+**Auto band (`updateBand`), not user configurable:**
+
+- `low` = 40 %.
+- `high` = floor(RH at which the dew point is 16.8 C at the current temperature), clamped to 50-60 %. 40-60 % is the healthy band (WHO, ASHRAE 55, Sterling); 16.8 C is the ASHRAE 55 limit of 12 g/kg.
+- `target` = round((`low` + `high`) / 2).
+- Recomputed only when the temperature differs by 1 C or more from the one last used, so the band stays stable.
+
+| T | low / target / high |
+| --- | --- |
+| <= 25 C | 40 / 50 / 60 |
+| 26 C | 40 / 48 / 56 |
+| 27 C | 40 / 47 / 53 |
+| >= 28 C | 40 / 45 / 50 |
 
 ### 6.3 Timers
 
 | Constant | Real (`SIM_TIMERS=0`) | Sim (`SIM_TIMERS=1`) |
 | --- | --- | --- |
 | Mist min ON / min OFF | 60 s / 60 s | 10 s / 10 s |
-| Dehumidifier min ON / min OFF (compressor protection) | 5 min / 3 min | 10 s / 10 s |
+| Dehumidifier min ON / min OFF (compressor protection) | none / 3 min | none / 10 s |
 | Lockout between the two appliances | 60 s | 5 s |
 | Boot delay | 30 s | 15 s |
 | Sensor sample period | 5 s | 3 s |
@@ -259,7 +270,7 @@ Libraries: `DHT sensor library`, `Adafruit Unified Sensor`, `PubSubClient`, `Ard
 
 States: `BOOT_DELAY` -> `IDLE` <-> `HUMIDIFYING` / `DEHUMIDIFYING`, and `FAULT`.
 
-- **Boot:** both outputs OFF. Wait for a valid filtered reading (3 samples) **and** the boot delay, then enter `IDLE` (Auto). Thresholds restored from flash.
+- **Boot:** both outputs OFF. Wait for a valid filtered reading (3 samples) **and** the boot delay, then enter `IDLE` (Auto). Calibration restored from flash.
 - **FAULT:** entered when no valid reading for 60 s. Both OFF. Leaves only via `reset_fault` (returns to `BOOT_DELAY`).
 
 ### 6.5 Auto control (hysteresis)
@@ -280,8 +291,9 @@ The exhaust-fan design needed a periodic check that the fan actually lowered RH,
 - Mist maker and dehumidifier are **never ON together** (software interlock in the actuator functions).
 - Hard limits **in every mode including Manual:** mist forced OFF at RH >= 70 %; dehumidifier forced OFF at RH <= 30 %. Starting an appliance is refused if its hard limit is already violated.
 - Minimum ON/OFF times and the lockout between appliances (6.3) apply in Auto. Forced OFF (hard limit, fault) bypasses minimum ON.
-- **Manual commands skip the timing rules:** a Manual ON ignores min OFF and the lockout, a Manual OFF ignores min ON. The one exception is the dehumidifier min OFF (compressor protection), which a Manual ON still respects. Interlock, hard limits and readiness still apply.
+- **Manual commands skip the timing rules:** a Manual ON ignores min OFF and the lockout, a Manual OFF ignores min ON. This includes the dehumidifier min OFF (user choice, the load is a mini fan): with a real compressor the user must wait 3 min before a Manual ON. Interlock, hard limits and readiness still apply.
 - **Manual mode timeout:** default 30 min (`duration_min` 1-240 on an ON command), then returns to Auto.
+- **Broker loss:** in Manual, losing Wi-Fi or the broker for 10 s returns to Auto, because nobody can switch the appliances remotely. A running appliance then follows the Auto rules (OFF at target). The controller stays in Auto after reconnecting. Manual can still be set from the serial console while offline.
 - **Sensor trust:** a reading is rejected if invalid, outside 0-100 % RH, or jumps by more than 10 % RH from the previous raw sample. A median-of-3 filter smooths single spikes. No valid reading for 60 s -> both OFF, `FAULT`.
 - **Watchdog:** ESP32 task watchdog (15 s). On reset the relays go to OFF.
 - **No water sensing:** the controller cannot detect an empty mist tank (risk R1).
@@ -305,7 +317,7 @@ AUTO DEHUMID       (face)   <- mode (AUTO / MAN) + short state: BOOT, IDLE, HUMI
 59%                (face)   <- RH, large text
 T25.6 DP17.0       (face)   <- temperature, dew point
 Feels 25.8C        (face)   <- NOAA heat index ("feels like")
-L40 T45 H50                 <- thresholds; or "MinOn 45s" / "Run 3m" / "Rest 90s"
+L40 T45 H50                 <- auto band; or "MinOn 45s" (mist only) / "Run 3m" / "Rest 90s"
 OK: HUMID                   <- alerts first ("FAULT: sensor", "! MOLD RISK", "! WIFI LOST", "Starting 12s"), else comfort verdict
 ```
 
@@ -346,15 +358,15 @@ Every command needs a unique `cmd_id`; the last 8 ids are remembered and duplica
 | Command | Payload example | Notes |
 | --- | --- | --- |
 | Set mode | `{"cmd_id":"a1","cmd":"set_mode","mode":"manual"}` | `auto` or `manual`. Manual starts a 30 min timeout. |
-| Set thresholds | `{"cmd_id":"a2","cmd":"set_threshold","low":40,"target":45,"high":50}` | See validation below. Saved to flash. |
+| Set thresholds (removed in v1.4) | `set_threshold` | Always refused: the band is automatic (6.2). |
 | Mist on/off | `{"cmd_id":"a3","cmd":"mist","state":"on","duration_min":1}` | Manual mode only. |
 | Dehumidifier on/off | `{"cmd_id":"a4","cmd":"dehum","state":"on","duration_min":1}` | Manual mode only. |
 | Calibrate | `{"cmd_id":"a5","cmd":"calibrate","rh_offset":-1.5}` | Within +/-10. Restarts the filter. |
 | Clear fault | `{"cmd_id":"a6","cmd":"reset_fault"}` | Only valid in `FAULT`. |
 
-**Validation rules:** thresholds within 20-80 %; `high - low >= 5`; `low < target < high`; `rh_offset` within +/-10; `state` must be `on`/`off`; manual ON/OFF only in manual mode; reject malformed JSON, missing `cmd_id`/`cmd`, unknown commands, duplicates; reject any request that violates the interlock, hard limits, readiness or the dehumidifier min OFF (compressor protection). Other min timers and the lockout are not checked for Manual commands.
+**Validation rules:** `rh_offset` within +/-10; `state` must be `on`/`off`; manual ON/OFF only in manual mode; reject malformed JSON, missing `cmd_id`/`cmd`, unknown commands, duplicates; reject any request that violates the interlock, hard limits or readiness. Min timers and the lockout are not checked for Manual commands.
 
-**Acknowledgement:** `{"cmd_id":"a2","ok":true}` or `{"cmd_id":"a2","ok":false,"reason":"low must be at least 5 below high"}`.
+**Acknowledgement:** `{"cmd_id":"a2","ok":true}` or `{"cmd_id":"a2","ok":false,"reason":"manual mode required"}`.
 
 ---
 
@@ -369,11 +381,11 @@ Default `DEVICE_ID`: `humidity-ctrl-g12-single-sim` (change to a unique value on
 | State + online | `home/humidity/<device_id>/status` | yes | on change and every 30 s; LWT publishes `{"online":false}` (QoS 1, retained) on unexpected disconnect |
 | Commands in | `home/humidity/<device_id>/cmd` | no | subscribed at QoS 1 |
 | Command results | `home/humidity/<device_id>/cmd/ack` | no | |
-| Persistent settings | `home/humidity/<device_id>/config` | yes | `{low,target,high,rh_offset}`, same validation |
+| Persistent settings | `home/humidity/<device_id>/config` | yes | `{rh_offset}`, same validation; other fields are ignored |
 
 Telemetry: `{"ts":"2026-11-26T21:00:05+07:00","rh":46.2,"t":27.1,"dew_point":14.5,"heat_index":28.9,"comfort":"poor","comfort_why":["hot"],"wifi_rssi":-60}` (uses `uptime_s` instead of `ts` until NTP syncs).
 
-Status fields: `online, mode, fsm, mist, dehum, threshold{low,target,high}, rh_offset, alerts[], comfort, error, uptime_s`.
+Status fields: `online, mode, fsm, mist, dehum, threshold{low,target,high,ref_t}, rh_offset, alerts[], comfort, error, uptime_s`.
 
 Limitations: PubSubClient publishes at **QoS 0 only**. For production use TLS, per-device credentials and broker ACLs (the sim does not).
 
@@ -384,7 +396,7 @@ Limitations: PubSubClient publishes at **QoS 0 only**. For production use TLS, p
 | Path | Content |
 | --- | --- |
 | `platformio.ini` | PlatformIO environments `esp32dev`, `bench`, `wokwi`, `diag` |
-| `include/config.h` | WiFi, MQTT, pins, sensor type, default thresholds |
+| `include/config.h` | WiFi, MQTT, pins, sensor type, auto band limits |
 | `include/secrets.h.example` | Template for WiFi and private broker credentials; copy to gitignored `secrets.h` |
 | `src/main.cpp` | Firmware |
 | `src/diag.cpp` | Hardware diagnostic (env `diag` only) |
@@ -404,18 +416,20 @@ Run in Wokwi first (short timers), then on hardware (`SIM_TIMERS` = 0).
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | RH 35 % | Mist ON after boot delay; OFF at RH >= 45 % |
-| 2 | RH 60 % | Dehumidifier ON after boot delay; stays ON (no periodic check); OFF at RH <= 45 % |
-| 3 | Dehumidifier just turned OFF, RH rises above `high` again | Stays OFF until min OFF (3 min real) has passed; OLED shows `Dehum rest` |
-| 4 | Manual, dehum on, then dehum off immediately; then dehum on again | OFF accepted at once; the second ON is refused: compressor protection (min OFF) |
+| 1 | RH 35 % | Mist ON after boot delay; OFF at RH >= target |
+| 2 | RH 65 % | Dehumidifier ON after boot delay; stays ON (no periodic check); OFF as soon as RH <= target |
+| 3 | Dehumidifier just turned OFF, RH rises above `high` again | Stays OFF until min OFF (3 min real) has passed; OLED shows `Rest` |
+| 4 | Manual, dehum on, off, on again immediately | All accepted |
+| 6 | Manual, stop the broker | Back to Auto about 10 s after the loss is detected; still Auto after the broker returns |
 | 7 | Manual, RH 72 %, mist on | Refused: hard limit |
 | 8 | Dehum on while mist on | Refused: interlock |
 | 9 | Same `cmd_id` twice | Second rejected as duplicate |
 | 10 | Manual on with `duration_min` 1 | Returns to Auto after 1 minute |
 | 11 | Jump RH 45 % -> 80 % in one step | One sample rejected; control stays stable |
 | 12 | Disconnect DHT22 DATA | After 60 s both OFF, `FAULT`; reconnect, then `reset_fault` |
-| 13 | Restart | Both outputs OFF during boot delay; thresholds restored |
-| 14 | Invalid `set_threshold` (`high` 43 with `low` 40) | `ok:false` with reason |
+| 13 | Restart | Both outputs OFF during boot delay; calibration restored |
+| 14 | `set_threshold` | `ok:false`: band is automatic |
+| 16 | Temperature 24 C, then 30 C | Band goes from 40/50/60 to 40/45/50 |
 | 15 | Breathe on the sensor (RH and dew point rise) | Face goes GOOD/OK -> POOR -> BAD with sweat drop; relays follow only the RH thresholds |
 
 Hardware-only checks: with loads unplugged, relays stay OFF at boot and click correctly (verify `OUTPUT_ACTIVE_LOW`); calibrate the sensor with the salt test (about 75 % RH) and set `rh_offset`; confirm accuracy against the reference hygrometer.
