@@ -16,10 +16,10 @@
 
   % IDLE <-> HUMIDIFYING
   \draw[arr] (idle.north) |- node[lbl, pos=0.75, above=2pt]{RH $<$ 40\%: bật phun sương} (hum.west);
-  \draw[arr] (hum.south) -- ++(0,-0.9) -| node[lbl, pos=0.25, below=1pt]{RH $\geq$ 45\%} ([xshift=8mm]idle.north);
+  \draw[arr] (hum.south) -- ++(0,-0.9) -| node[lbl, pos=0.25, below=1pt]{RH $\geq$ đích} ([xshift=8mm]idle.north);
   % IDLE <-> DEHUMIDIFYING
-  \draw[arr] (idle.south) |- node[lbl, pos=0.75, below=2pt]{RH $>$ 50\%: bật hút ẩm} (deh.west);
-  \draw[arr] (deh.north) -- ++(0,0.9) -| node[lbl, pos=0.25, above=1pt]{RH $\leq$ 45\%} ([xshift=8mm]idle.south);
+  \draw[arr] (idle.south) |- node[lbl, pos=0.75, below=2pt]{RH $>$ mức trên: bật hút ẩm} (deh.west);
+  \draw[arr] (deh.north) -- ++(0,0.9) -| node[lbl, pos=0.25, above=1pt]{RH $\leq$ đích} ([xshift=8mm]idle.south);
 
   % FAULT
   \draw[arr, draw=hbRed] ([xshift=-8mm]idle.south) -- node[lbl, left=2pt]{mất số đo 60 s\\(từ mọi trạng thái)} ([xshift=-8mm]fault.north);
