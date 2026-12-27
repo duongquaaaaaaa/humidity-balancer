@@ -237,7 +237,7 @@ const Comfort = (() => {
       const by = Object.fromEntries(cur.items.map((i) => [i.key, i]));
       if (by.hi.level >= 2) add(3, "Chỉ số nhiệt cao: uống đủ nước, bật quạt hoặc điều hòa, tránh vận động mạnh trong phòng.");
       if (by.mold.level === 3) add(3, "Không khí sát điểm sương: lau khô cửa kính, tường lạnh; mở hút ẩm hoặc điều hòa để tránh đọng nước.");
-      if (by.rh.level >= 2 && cur.tags.includes("humid")) add(by.rh.level, st && (st.mode === "manual" || st.mode === "demo")
+      if (by.rh.level >= 2 && cur.tags.includes("humid")) add(by.rh.level, st && st.mode === "manual"
         ? "Độ ẩm đang cao: chuyển về Auto hoặc bật máy hút ẩm; đóng cửa sổ nếu ngoài trời ẩm."
         : "Độ ẩm đang cao: đóng cửa sổ, hạn chế phơi đồ hoặc đun nấu trong phòng để máy hút ẩm làm việc hiệu quả.");
       if (by.dp.level >= 2 && !hot) add(2, "Điểm sương cao làm phòng oi dù nhiệt độ không quá nóng: giảm độ ẩm hiệu quả hơn là hạ nhiệt.");
@@ -247,9 +247,9 @@ const Comfort = (() => {
     }
 
     if (stats && !stats.tooShort) {
-      if (stats.longest70 >= 1) add(3, `RH ≥ 70% liên tục ${stats.longest70.toFixed(1)} giờ trong 24 giờ qua: đủ để nấm mốc phát triển. Kiểm tra góc tường, tủ quần áo, nên chạy hút ẩm sớm hơn (hạ ngưỡng trên).`);
-      else if (stats.hAbove60 >= 4) add(2, `RH trên 60% tổng ${stats.hAbove60.toFixed(1)} giờ: mạt bụi phát triển mạnh, ảnh hưởng người dị ứng. Cân nhắc hạ ngưỡng hút ẩm xuống ${Math.max(50, th.high - 5)}%.`);
-      if (stats.hBelow30 >= 2) add(2, `RH dưới 30% tổng ${stats.hBelow30.toFixed(1)} giờ: quá khô theo ASHRAE, cân nhắc nâng ngưỡng phun sương.`);
+      if (stats.longest70 >= 1) add(3, `RH ≥ 70% liên tục ${stats.longest70.toFixed(1)} giờ trong 24 giờ qua: đủ để nấm mốc phát triển. Kiểm tra góc tường, tủ quần áo, đóng cửa sổ và kiểm tra máy hút ẩm có đang chạy.`);
+      else if (stats.hAbove60 >= 4) add(2, `RH trên 60% tổng ${stats.hAbove60.toFixed(1)} giờ: mạt bụi phát triển mạnh, ảnh hưởng người dị ứng. Để chế độ Auto và hạn chế nguồn ẩm trong phòng.`);
+      if (stats.hBelow30 >= 2) add(2, `RH dưới 30% tổng ${stats.hBelow30.toFixed(1)} giờ: quá khô theo ASHRAE, kiểm tra nước và máy phun sương.`);
 
       if (stats.rateDehum && stats.rateDehum.hours >= 0.3) {
         const k = stats.rateDehum.perHour;

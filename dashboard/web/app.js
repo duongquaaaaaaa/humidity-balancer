@@ -27,7 +27,6 @@ const pending = new Map(); // cmd_id -> { li, timer }
 let client = null;
 let everConnected = false;
 let selected = null;
-let thDirty = false;
 let calDirty = false;
 
 // ---------------------------------------------------------------- lưu trữ
@@ -325,17 +324,12 @@ function initControls() {
   $("deviceSelect").onchange = (e) => {
     selected = e.target.value;
     save({ device: selected });
-    thDirty = calDirty = false;
+    calDirty = false;
     render();
   };
 
   document.querySelectorAll(".seg button").forEach((b) => {
-    b.onclick = () => {
-      if (b.dataset.mode === "demo" && !confirm(
-        "Chế độ Demo bỏ 3 phút nghỉ bảo vệ máy nén.\n\n" +
-        "Chỉ dùng khi relay 2 đang nối quạt mini, KHÔNG dùng với máy hút ẩm thật. Bật Demo?")) return;
-      sendCmd({ cmd: "set_mode", mode: b.dataset.mode });
-    };
+    b.onclick = () => sendCmd({ cmd: "set_mode", mode: b.dataset.mode });
   });
 
   document.querySelectorAll("button[data-dev]").forEach((b) => {
@@ -352,18 +346,7 @@ function initControls() {
 
   $("resetFaultBtn").onclick = () => sendCmd({ cmd: "reset_fault" });
 
-  ["thLow", "thTarget", "thHigh"].forEach((id) => $(id).addEventListener("input", () => { thDirty = true; }));
   $("calOffset").addEventListener("input", () => { calDirty = true; });
-
-  $("thForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const low = Number($("thLow").value), target = Number($("thTarget").value), high = Number($("thHigh").value);
-    const err = high - low < 5 ? "Cao − thấp phải ≥ 5"
-      : !(low < target && target < high) ? "Cần thấp < đích < cao"
-      : (low < 20 || high > 80) ? "Ngưỡng phải nằm trong 20–80" : null;
-    if (err) { toast(err); return; }
-    sendCmd({ cmd: "set_threshold", low, target, high }, () => { thDirty = false; });
-  });
 
   $("calForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -454,16 +437,13 @@ function render() {
   // chế độ
   $("modeAuto").setAttribute("aria-pressed", st.mode === "auto");
   $("modeManual").setAttribute("aria-pressed", st.mode === "manual");
-  $("modeDemo").setAttribute("aria-pressed", st.mode === "demo");
   const booting = st.fsm === "BOOT_DELAY";
   document.querySelectorAll(".seg button").forEach((b) => { b.disabled = !canCmd || booting; });
   $("modeHint").textContent = booting
     ? "ESP32 đang khởi động (chờ số đo ổn định, khoảng 30 giây). Sau đó mới đổi chế độ được."
-    : st.mode === "demo"
-    ? "Demo: bật tắt quạt và máy phun sương thoải mái, không phải chờ. Tắt máy này trước khi bật máy kia. Chỉ dùng khi relay 2 nối quạt mini; hết thời gian tự về Auto."
     : st.mode === "manual"
     ? "Manual: bật tắt bằng tay. Hết thời gian bật tay, ESP32 tự về Auto."
-    : "Auto: ESP32 tự bật tắt máy theo ngưỡng. Chuyển sang Manual hoặc Demo để bật tắt bằng tay.";
+    : "Auto: ESP32 tự bật tắt máy theo khung phù hợp với nhiệt độ phòng. Chuyển sang Manual để bật tắt bằng tay.";
 
   // máy
   for (const dev of ["mist", "dehum"]) {
@@ -471,20 +451,38 @@ function render() {
     $(dev + "Box").classList.toggle("on", on);
     $(dev + "State").textContent = st[dev] == null ? "--" : on ? "ĐANG BẬT" : "TẮT";
     document.querySelectorAll(`button[data-dev="${dev}"]`).forEach((b) => {
-      b.disabled = !canCmd || (st.mode !== "manual" && st.mode !== "demo") || st.fsm === "FAULT";
+      b.disabled = !canCmd || st.mode !== "manual" || st.fsm === "FAULT";
     });
   }
   $("resetFaultBtn").hidden = st.fsm !== "FAULT";
   $("resetFaultBtn").disabled = !canCmd;
 
+  renderFrame(th, tel);
+
   // cài đặt: không ghi đè khi người dùng đang sửa
-  if (th && !thDirty) {
-    $("thLow").value = th.low;
-    $("thTarget").value = th.target;
-    $("thHigh").value = th.high;
-  }
   if (typeof st.rh_offset === "number" && !calDirty) $("calOffset").value = st.rh_offset;
-  document.querySelectorAll("#thForm button, #calForm button").forEach((b) => { b.disabled = !canCmd; });
+  document.querySelectorAll("#calForm button").forEach((b) => { b.disabled = !canCmd; });
+}
+
+// ---------------------------------------------------------------- khung phù hợp
+// Độ ẩm: ESP32 tính theo nhiệt độ phòng. Nhiệt độ: vùng tiện nghi ASHRAE 55 như trong comfort.js.
+const T_FRAME = { low: 23, high: 27 };
+function renderFrame(th, tel) {
+  const show = (key, v, lo, hi, unit, below, above) => {
+    if (typeof v !== "number" || lo == null) return;
+    const off = v < lo ? lo - v : v > hi ? v - hi : 0;
+    $(key + "Lv").className = "lv lv" + (off ? 1 : 0);
+    $(key).textContent = `${lo}–${hi}${unit}`;
+    $(key + "Txt").textContent = `Hiện tại ${v.toFixed(1)}${unit}: `
+      + (off ? `${v < lo ? below : above} khung ${off.toFixed(1)}${unit}` : "nằm trong khung");
+  };
+  show("frRh", tel.rh, th && th.low, th && th.high, "%", "khô hơn", "ẩm hơn");
+  show("frT", tel.t, T_FRAME.low, T_FRAME.high, " °C", "mát hơn", "nóng hơn");
+  if (th) {
+    $("frameHint").textContent = (typeof th.ref_t === "number" ? `Khung độ ẩm được ESP32 tính cho phòng ${th.ref_t.toFixed(1)} °C. ` : "")
+      + `Ở Auto: dưới ${th.low}% bật phun sương, trên ${th.high}% bật quạt hút ẩm, về ${th.target}% thì tắt. `
+      + "Phòng càng nóng, mức trên càng hạ để không bị oi. Nhiệt độ chỉ để theo dõi, hệ thống không làm mát hay sưởi.";
+  }
 }
 
 // ---------------------------------------------------------------- mặt biểu cảm
@@ -585,8 +583,8 @@ const PRIOR_SE = 4;
 // Luật của firmware: giới hạn cứng (%RH) và thời gian tối thiểu (phút).
 // meta.sim_timers = true khi ESP32 chạy bản bench/wokwi (bộ định thời rút ngắn).
 const FW = { hardMist: 70, hardDehum: 30 };
-const FW_TIMERS = { mistMinOn: 1, mistMinOff: 1, dehumMinOn: 5, dehumMinOff: 3, lockout: 1 };
-const FW_TIMERS_SHORT = { mistMinOn: 10 / 60, mistMinOff: 10 / 60, dehumMinOn: 10 / 60, dehumMinOff: 10 / 60, lockout: 5 / 60 };
+const FW_TIMERS = { mistMinOn: 1, mistMinOff: 1, dehumMinOn: 0, dehumMinOff: 3, lockout: 1 };
+const FW_TIMERS_SHORT = { mistMinOn: 10 / 60, mistMinOff: 10 / 60, dehumMinOn: 0, dehumMinOff: 10 / 60, lockout: 5 / 60 };
 const STATE_NAME = { 0: "tắt máy", 1: "phun sương", 2: "hút ẩm" };
 const histKey = (id) => STORE + ":hist:" + id;
 const histCache = new Map();
@@ -838,7 +836,7 @@ function renderInsights(st, cur) {
   } else {
     $("anCoverage").textContent = `dựa trên ${hrs(stats.coverageH)} số liệu từ ${hm(stats.since)}`;
     tile("RH lý tưởng 40–60%", `${Math.round(stats.ideal * 100)}%`, "thời gian");
-    tile(`Trong ngưỡng ${th.low}–${th.high}%`, `${Math.round(stats.inBand * 100)}%`, "thời gian");
+    tile(`Trong khung ${th.low}–${th.high}%`, `${Math.round(stats.inBand * 100)}%`, "thời gian");
     tile("RH trung bình", `${stats.rhAvg.toFixed(1)}%`, `${stats.rhMin.v}–${stats.rhMax.v}%`);
     tile("RH cao nhất", `${stats.rhMax.v}%`, "lúc " + hm(stats.rhMax.t));
     if (stats.tAvg != null) tile("Nhiệt độ TB", `${stats.tAvg.toFixed(1)} °C`, `cao nhất ${stats.tMax.toFixed(1)}`);
@@ -898,7 +896,7 @@ function renderForecast(d, st) {
     if (sim.state0 === 2) notes.push(`Máy hút ẩm đang chạy; RH khoảng ${p60.y.toFixed(0)}% sau 60 phút, chưa về ${th.target}%.`);
     else if (sim.state0 === 1) notes.push(`Máy phun sương đang chạy; RH khoảng ${p60.y.toFixed(0)}% sau 60 phút, chưa lên ${th.target}%.`);
   }
-  if (!sim.auto && (st.mist || st.dehum)) notes.push(`Chế độ ${st.mode === "demo" ? "Demo" : "Manual"}: dự báo giả định máy giữ nguyên trạng thái.`);
+  if (!sim.auto && (st.mist || st.dehum)) notes.push("Chế độ Manual: dự báo giả định máy giữ nguyên trạng thái.");
 
   // Xác suất: RH trong dải sau 60 phút, và chạm 70% trong 60 phút
   const p60 = at(sim, 60);

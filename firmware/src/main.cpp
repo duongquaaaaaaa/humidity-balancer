@@ -17,7 +17,7 @@
 
 #include "config.h"
 
-#define FW_VERSION "1.3.0"
+#define FW_VERSION "1.4.1"
 
 // ============================================================================
 // Timers (ms)
@@ -25,7 +25,6 @@
 #if SIM_TIMERS
 static const uint32_t MIST_MIN_ON_MS    = 10000;
 static const uint32_t MIST_MIN_OFF_MS   = 10000;
-static const uint32_t DEHUM_MIN_ON_MS   = 10000;
 static const uint32_t DEHUM_MIN_OFF_MS  = 10000;
 static const uint32_t SWITCH_LOCKOUT_MS = 5000;
 static const uint32_t BOOT_DELAY_MS     = 15000;
@@ -35,13 +34,14 @@ static const uint32_t MOLD_MS           = 60000;
 static const uint32_t MIST_MIN_ON_MS    = 60000;
 static const uint32_t MIST_MIN_OFF_MS   = 60000;
 // Compressor protection: a dehumidifier must not restart within ~3 min of stopping.
-static const uint32_t DEHUM_MIN_ON_MS   = 5UL * 60UL * 1000UL;
 static const uint32_t DEHUM_MIN_OFF_MS  = 3UL * 60UL * 1000UL;
 static const uint32_t SWITCH_LOCKOUT_MS = 60000;
 static const uint32_t BOOT_DELAY_MS     = 30000;
 static const uint32_t SAMPLE_MS         = 5000;
 static const uint32_t MOLD_MS           = 60UL * 60UL * 1000UL;
 #endif
+// No minimum run time: it stops as soon as the target is reached.
+static const uint32_t DEHUM_MIN_ON_MS   = 0;
 static const uint32_t SENSOR_STALE_MS   = 60000;
 static const uint32_t TELEMETRY_MS      = 10000;
 static const uint32_t STATUS_MS         = 30000;
@@ -62,15 +62,12 @@ static const float MAX_JUMP_RH      = 10.0f;
 // Types and global state
 // ============================================================================
 enum Fsm  { FSM_BOOT_DELAY, FSM_IDLE, FSM_HUMIDIFYING, FSM_DEHUMIDIFYING, FSM_FAULT };
-// DEMO = Manual without the compressor rest time. Only for a stand-in load
-// (mini fan) on relay 2, never for a real dehumidifier.
-enum Mode { MODE_AUTO, MODE_MANUAL, MODE_DEMO };
+enum Mode { MODE_AUTO, MODE_MANUAL };
 
 static const char* modeName(Mode m) {
   switch (m) {
     case MODE_AUTO:   return "auto";
     case MODE_MANUAL: return "manual";
-    case MODE_DEMO:   return "demo";
   }
   return "?";
 }
@@ -100,11 +97,16 @@ static Actuator mist = {"mist", PIN_MIST, MIST_MIN_ON_MS, MIST_MIN_OFF_MS, false
 static Actuator dehum = {"dehum", PIN_DEHUM, DEHUM_MIN_ON_MS, DEHUM_MIN_OFF_MS, false, false, 0};
 
 struct Config {
-  float low    = DEFAULT_LOW;
-  float target = DEFAULT_TARGET;
-  float high   = DEFAULT_HIGH;
   float rhOffset = 0.0f;
 } cfg;
+
+// Auto band, derived from the room temperature (updateBand)
+struct Band {
+  float low    = BAND_LOW;
+  float target = (BAND_LOW + BAND_HIGH_MIN) / 2;
+  float high   = BAND_HIGH_MIN;
+  float refT   = NAN;   // temperature the band was computed for
+} band;
 
 static Fsm      fsm  = FSM_BOOT_DELAY;
 static Mode     mode = MODE_AUTO;
@@ -214,43 +216,23 @@ static void publish(const String& topic, const String& payload, bool retained) {
 // ============================================================================
 // Persistence
 // ============================================================================
-static const char* validateThresholds(float low, float target, float high) {
-  if (low < 20 || low > 80 || target < 20 || target > 80 || high < 20 || high > 80)
-    return "thresholds must be within 20-80";
-  if (high - low < 5) return "low must be at least 5 below high";
-  if (!(low < target && target < high)) return "require low < target < high";
-  return nullptr;
-}
-
 static void loadConfig() {
   prefs.begin("humctl4", true);
-  float low    = prefs.getFloat("low", DEFAULT_LOW);
-  float target = prefs.getFloat("target", DEFAULT_TARGET);
-  float high   = prefs.getFloat("high", DEFAULT_HIGH);
   float off    = prefs.getFloat("rh_offset", 0.0f);
   prefs.end();
-  if (validateThresholds(low, target, high) == nullptr) {
-    cfg.low = low; cfg.target = target; cfg.high = high;
-  } else {
-    Serial.println(F("[CFG] stored thresholds invalid, using defaults"));
-  }
   cfg.rhOffset = (fabsf(off) <= 10.0f) ? off : 0.0f;
-  Serial.printf("[CFG] low=%.1f target=%.1f high=%.1f rh_offset=%.1f\n",
-                cfg.low, cfg.target, cfg.high, cfg.rhOffset);
+  Serial.printf("[CFG] rh_offset=%.1f\n", cfg.rhOffset);
 }
 
 static void saveConfig() {
   prefs.begin("humctl4", false);
-  prefs.putFloat("low", cfg.low);
-  prefs.putFloat("target", cfg.target);
-  prefs.putFloat("high", cfg.high);
   prefs.putFloat("rh_offset", cfg.rhOffset);
   prefs.end();
 }
 
 static void publishConfig() {
   JsonDocument d;
-  d["low"] = cfg.low; d["target"] = cfg.target; d["high"] = cfg.high; d["rh_offset"] = cfg.rhOffset;
+  d["rh_offset"] = cfg.rhOffset;
   String s; serializeJson(d, s);
   publish(tConfig, s, true);
 }
@@ -267,8 +249,8 @@ static Actuator& otherOf(Actuator& a) { return (&a == &mist) ? dehum : mist; }
 
 // Returns nullptr if the appliance may be switched ON, otherwise the reason.
 // manual = true (a Manual command) skips the timing rules except the
-// dehumidifier min OFF, which protects the compressor; Demo mode skips that too.
-// Interlock, hard limits and readiness always apply.
+// dehumidifier min OFF, which protects the compressor. Interlock, hard limits
+// and readiness always apply.
 static const char* onBlocker(Actuator& a, uint32_t now, bool manual) {
   Actuator& o = otherOf(a);
   if (fsm == FSM_FAULT) return "controller in FAULT";
@@ -276,7 +258,7 @@ static const char* onBlocker(Actuator& a, uint32_t now, bool manual) {
   if (o.on) return "interlock: other appliance is on";
   if (&a == &mist && rh >= HARD_MIST_OFF_RH) return "hard limit: RH too high for mist";
   if (&a == &dehum && rh <= HARD_DEHUM_OFF_RH) return "hard limit: RH too low for dehumidifier";
-  if (&a == &dehum && mode != MODE_DEMO && a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs))
+  if (&a == &dehum && a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs))
     return "dehumidifier min OFF time not elapsed (compressor protection)";
   if (manual) return nullptr;
   if (a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs)) return "minimum off time not reached";
@@ -426,13 +408,32 @@ static void enforceHardLimits(uint32_t now) {
   if (dehum.on && rh <= HARD_DEHUM_OFF_RH) switchOff(dehum, now, true, "hard limit");
 }
 
+// Highest RH (%) at temperature t that keeps the dew point at or below dp (Magnus).
+static float rhAtDewPoint(float t, float dp) {
+  const float a = 17.62f, b = 243.12f;
+  return 100.0f * expf(a * dp / (b + dp) - a * t / (b + t));
+}
+
+static void updateBand() {
+  if (!haveReading) return;
+  if (!isnan(band.refT) && fabsf(tempC - band.refT) < BAND_T_STEP) return;
+  float high = floorf(rhAtDewPoint(tempC, COMFORT_DP_MAX));
+  if (high > BAND_HIGH_MAX) high = BAND_HIGH_MAX;
+  if (high < BAND_HIGH_MIN) high = BAND_HIGH_MIN;
+  band.refT = tempC;
+  band.low = BAND_LOW;
+  band.high = high;
+  band.target = roundf((BAND_LOW + high) / 2);
+  Serial.printf("[BAND] T=%.1fC -> low=%.0f target=%.0f high=%.0f\n", tempC, band.low, band.target, band.high);
+}
+
 static void autoControl(uint32_t now) {
   if (!haveReading) return;
-  if (mist.on && rh >= cfg.target) switchOff(mist, now, false, "target reached");
-  if (dehum.on && rh <= cfg.target) switchOff(dehum, now, false, "target reached");
+  if (mist.on && rh >= band.target) switchOff(mist, now, false, "target reached");
+  if (dehum.on && rh <= band.target) switchOff(dehum, now, false, "target reached");
   if (!mist.on && !dehum.on) {
-    if (rh < cfg.low) switchOn(mist, now);
-    else if (rh > cfg.high) switchOn(dehum, now);
+    if (rh < band.low) switchOn(mist, now);
+    else if (rh > band.high) switchOn(dehum, now);
   }
 }
 
@@ -455,11 +456,13 @@ static void controlStep(uint32_t now) {
     setFsm(FSM_FAULT);
   }
 
-  // Manual/Demo timeout
+  // Manual timeout
   if (mode != MODE_AUTO && elapsed(now, manualStartMs, manualDurMs)) {
     mode = MODE_AUTO;
     Serial.println(F("[MODE] timeout -> AUTO"));
   }
+
+  updateBand();
 
   switch (fsm) {
     case FSM_FAULT:
@@ -492,7 +495,8 @@ static void buildStatus(JsonDocument& d) {
   d["mist"] = mist.on;
   d["dehum"] = dehum.on;
   JsonObject th = d["threshold"].to<JsonObject>();
-  th["low"] = cfg.low; th["target"] = cfg.target; th["high"] = cfg.high;
+  th["low"] = band.low; th["target"] = band.target; th["high"] = band.high;
+  if (!isnan(band.refT)) th["ref_t"] = roundf(band.refT * 10) / 10;
   d["rh_offset"] = cfg.rhOffset;
   JsonArray al = d["alerts"].to<JsonArray>();
   if (alertMold)   al.add("mold_risk");
@@ -508,7 +512,7 @@ static String statusSignature() {
   char b[96];
   snprintf(b, sizeof(b), "%d%d%d%d%d%d%d%d|%.1f|%.1f|%.1f|%.1f",
            mode, fsm, mist.on, dehum.on, alertMold, alertSensor, alertWifi, comfort,
-           cfg.low, cfg.target, cfg.high, cfg.rhOffset);
+           band.low, band.target, band.high, cfg.rhOffset);
   return String(b);
 }
 
@@ -579,10 +583,9 @@ static void rememberId(const String& id) {
   recentIdx = (recentIdx + 1) % 8;
 }
 
-// m is MODE_MANUAL or MODE_DEMO; both return to Auto after durMs.
-static void startManual(Mode m, uint32_t now, uint32_t durMs) {
-  if (mode != m) Serial.printf("[MODE] -> %s\n", modeName(m));
-  mode = m;
+static void startManual(uint32_t now, uint32_t durMs) {
+  if (mode != MODE_MANUAL) Serial.println(F("[MODE] -> MANUAL"));
+  mode = MODE_MANUAL;
   manualStartMs = now;
   manualDurMs = durMs;
 }
@@ -590,7 +593,7 @@ static void startManual(Mode m, uint32_t now, uint32_t durMs) {
 static const char* cmdApplianceSwitch(JsonDocument& doc, Actuator& a, uint32_t now) {
   const char* st = doc["state"] | (const char*)nullptr;
   if (!st || (strcmp(st, "on") != 0 && strcmp(st, "off") != 0)) return "state must be on/off";
-  if (mode == MODE_AUTO) return "manual or demo mode required";
+  if (mode == MODE_AUTO) return "manual mode required";
   uint32_t durMs = MANUAL_DEFAULT_MS;
   if (!doc["duration_min"].isNull()) {
     if (!doc["duration_min"].is<long>()) return "duration_min must be an integer";
@@ -601,22 +604,10 @@ static const char* cmdApplianceSwitch(JsonDocument& doc, Actuator& a, uint32_t n
   if (strcmp(st, "on") == 0) {
     const char* r = switchOn(a, now, true);
     if (r) return r;
-    startManual(mode, now, durMs);
+    startManual(now, durMs);
     return nullptr;
   }
   return switchOff(a, now, true, "manual command");
-}
-
-static const char* applyThresholds(JsonVariantConst src, bool& changed) {
-  float low = cfg.low, target = cfg.target, high = cfg.high;
-  if (!src["low"].isNull()    && !getNumber(src["low"], low))       return "low must be a number";
-  if (!src["target"].isNull() && !getNumber(src["target"], target)) return "target must be a number";
-  if (!src["high"].isNull()   && !getNumber(src["high"], high))     return "high must be a number";
-  const char* r = validateThresholds(low, target, high);
-  if (r) return r;
-  changed = (low != cfg.low || target != cfg.target || high != cfg.high);
-  cfg.low = low; cfg.target = target; cfg.high = high;
-  return nullptr;
 }
 
 static const char* applyOffset(JsonVariantConst v, bool& changed) {
@@ -657,18 +648,10 @@ static void processCommand(const char* json, size_t len) {
       if (mode != MODE_AUTO) Serial.println(F("[MODE] -> AUTO"));
       mode = MODE_AUTO;
     } else if (m && strcmp(m, "manual") == 0) {
-      startManual(MODE_MANUAL, now, MANUAL_DEFAULT_MS);
-    } else if (m && strcmp(m, "demo") == 0) {
-      startManual(MODE_DEMO, now, MANUAL_DEFAULT_MS);
-    } else r = "mode must be auto, manual or demo";
+      startManual(now, MANUAL_DEFAULT_MS);
+    } else r = "mode must be auto or manual";
   } else if (strcmp(cmd, "set_threshold") == 0) {
-    if (doc["low"].isNull() && doc["target"].isNull() && doc["high"].isNull())
-      r = "low/target/high required";
-    else {
-      bool changed = false;
-      r = applyThresholds(doc.as<JsonVariantConst>(), changed);
-      if (!r && changed) { saveConfig(); publishConfig(); }
-    }
+    r = "band is automatic (computed from room temperature)";
   } else if (strcmp(cmd, "mist") == 0) {
     r = cmdApplianceSwitch(doc, mist, now);
   } else if (strcmp(cmd, "dehum") == 0) {
@@ -696,20 +679,17 @@ static void processConfigMessage(const char* json, size_t len) {
     Serial.println(F("[CFG] config topic: malformed JSON ignored"));
     return;
   }
-  // Validate everything first, then apply atomically.
-  Config backup = cfg;
-  bool c1 = false, c2 = false;
-  const char* r = applyThresholds(doc.as<JsonVariantConst>(), c1);
-  if (!r && !doc["rh_offset"].isNull()) r = applyOffset(doc["rh_offset"], c2);
+  // Only the calibration offset is configurable; the band is automatic.
+  if (doc["rh_offset"].isNull()) return;
+  bool changed = false;
+  const char* r = applyOffset(doc["rh_offset"], changed);
   if (r) {
-    cfg = backup;
     Serial.printf("[CFG] config topic rejected: %s\n", r);
     return;
   }
-  if (c1 || c2) {
+  if (changed) {
     saveConfig();
-    Serial.printf("[CFG] updated from MQTT: low=%.1f target=%.1f high=%.1f rh_offset=%.1f\n",
-                  cfg.low, cfg.target, cfg.high, cfg.rhOffset);
+    Serial.printf("[CFG] updated from MQTT: rh_offset=%.1f\n", cfg.rhOffset);
   }
 }
 
@@ -905,7 +885,7 @@ static void oledStep(uint32_t now) {
   // Left column (x 0..85): readings
   display.setTextSize(1);
   display.setCursor(0, 0);
-  snprintf(line, sizeof(line), "%s %s", mode == MODE_AUTO ? "AUTO" : mode == MODE_DEMO ? "DEMO" : "MAN", fsmShort(fsm));
+  snprintf(line, sizeof(line), "%s %s", mode == MODE_AUTO ? "AUTO" : "MAN", fsmShort(fsm));
   display.print(line);
 
   display.setTextSize(2);
@@ -936,7 +916,7 @@ static void oledStep(uint32_t now) {
       snprintf(line, sizeof(line), "Rest %lus",
                (unsigned long)((dehum.minOffMs - (now - dehum.lastChangeMs)) / 1000));
     } else {
-      snprintf(line, sizeof(line), "L%.0f T%.0f H%.0f", cfg.low, cfg.target, cfg.high);
+      snprintf(line, sizeof(line), "L%.0f T%.0f H%.0f", band.low, band.target, band.high);
     }
   }
   display.print(line);

@@ -2,7 +2,7 @@
 
 **Hệ thống cân bằng độ ẩm tự động cho phòng kín · Nhóm 12 “Tam đại con gà”**
 
-Humidity Balancer là đồ án IoT trong lĩnh vực Smart Home. ESP32 đọc độ ẩm tương đối (RH) và nhiệt độ từ cảm biến DHT11 (DHT22 trong mô phỏng), điều khiển máy phun sương hoặc máy hút ẩm qua relay để giữ độ ẩm trong dải mặc định **40–50% RH**, với điểm đích **45% RH**. Vòng điều khiển chạy trên ESP32 để chế độ Auto tiếp tục hoạt động khi mất Wi-Fi. Một trang web kết nối broker MQTT để theo dõi, nhận cảnh báo, dự báo độ ẩm và gửi lệnh từ xa.
+Humidity Balancer là đồ án IoT trong lĩnh vực Smart Home. ESP32 đọc độ ẩm tương đối (RH) và nhiệt độ từ cảm biến DHT11 (DHT22 trong mô phỏng), điều khiển máy phun sương hoặc máy hút ẩm qua relay để giữ độ ẩm trong khung phù hợp với nhiệt độ phòng: từ **40%** đến **50–60% RH**, ESP32 tự tính. Vòng điều khiển chạy trên ESP32 để chế độ Auto tiếp tục hoạt động khi mất Wi-Fi. Một trang web kết nối broker MQTT để theo dõi, nhận cảnh báo, dự báo độ ẩm và gửi lệnh từ xa.
 
 **Trạng thái kho:** Hệ thống đã chạy đầu cuối trên phần cứng thật trong mạng LAN:
 - **Firmware** ESP32 (PlatformIO, [`firmware/`](firmware/)) chạy với cảm biến, OLED và module relay.
@@ -42,15 +42,23 @@ flowchart TB
 
 | Thiết bị | Điều kiện bật ở chế độ Auto | Điều kiện tắt theo RH | Chạy / nghỉ tối thiểu |
 | --- | --- | --- | --- |
-| Máy phun sương | RH < 40% | RH ≥ 45% | 60 giây / 60 giây |
-| Máy hút ẩm | RH > 50% | RH ≤ 45% | 5 phút / 3 phút |
+| Máy phun sương | RH < 40% | RH ≥ đích | 60 giây / 60 giây |
+| Máy hút ẩm | RH > mức trên | RH ≤ đích | không có / 3 phút |
+
+**Khung tự động.** Mức dưới cố định 40%. Mức trên tối đa 60% (WHO, ASHRAE 55), và hạ xuống khi phòng nóng để điểm sương không quá 16,8 °C (giới hạn 12 g/kg của ASHRAE 55), nhưng không thấp hơn 50%. Đích là điểm giữa. Khung chỉ tính lại khi nhiệt độ lệch từ 1 °C trở lên nên không nhảy liên tục. Người dùng không chỉnh ngưỡng.
+
+| Nhiệt độ phòng | Khung RH | Đích |
+| --- | --- | --- |
+| ≤ 25 °C | 40–60% | 50% |
+| 26 °C | 40–56% | 48% |
+| 27 °C | 40–53% | 47% |
+| ≥ 28 °C | 40–50% | 45% |
 
 Ngưỡng bật và tắt khác nhau tạo độ trễ (hysteresis), giúp relay tránh đóng ngắt liên tục quanh một ngưỡng. Bộ điều khiển xét thời gian chạy/nghỉ tối thiểu khi chuyển trạng thái bình thường và chờ 60 giây khi chuyển giữa hai máy. Thời gian nghỉ 3 phút của máy hút ẩm để bảo vệ máy nén. Máy trạng thái gồm `BOOT_DELAY`, `IDLE`, `HUMIDIFYING`, `DEHUMIDIFYING` và `FAULT`. Bản `bench` và `wokwi` dùng bộ định thời rút ngắn để kiểm thử.
 
 - **Liên động và khởi động.** Chỉ một máy được phép chạy tại một thời điểm. Khi khởi động lại, cả hai relay ở trạng thái tắt cho đến khi có số đo hợp lệ và hết thời gian chờ khởi động 30 giây.
 - **Bảo vệ ưu tiên.** Tắt máy phun sương khi RH ≥ 70%. Tắt máy hút ẩm khi RH ≤ 30%. Nếu không có số đo hợp lệ trong 60 giây, tắt cả hai máy và vào `FAULT`; thoát `FAULT` bằng lệnh `reset_fault`.
 - **Điều khiển tay.** Lệnh bật/tắt tay có hiệu lực ngay, không phải chờ thời gian chạy/nghỉ tối thiểu hay 60 giây chuyển máy. Ngoại lệ duy nhất là 3 phút nghỉ của máy hút ẩm (bảo vệ máy nén). Chế độ tay mặc định hết hạn sau 30 phút (đặt được 1–240 phút qua `duration_min`) rồi hệ thống trở về Auto. Liên động và giới hạn an toàn áp dụng ở cả hai chế độ.
-- **Chế độ Demo.** Giống điều khiển tay nhưng bỏ cả 3 phút nghỉ của máy hút ẩm, để bật tắt liên tục khi trình bày. Chỉ dùng khi relay 2 nối quạt mini, không dùng với máy hút ẩm thật. Liên động, giới hạn an toàn và tự về Auto sau 30 phút vẫn áp dụng.
 - **Cảnh báo.** Firmware báo `sensor_fault` (lỗi cảm biến), `wifi_lost` (mất Wi-Fi) và `mold_risk` (nguy cơ nấm mốc khi RH duy trì trên 70% quá một giờ, hoặc nhiệt độ cách điểm sương dưới 2 °C).
 - **Chỉ số tiện nghi.** Từ chỉ số nhiệt, điểm sương và RH, firmware xếp loại `GOOD`/`OK`/`POOR`/`BAD` và hiển thị khuôn mặt động trên OLED. Chỉ số này chỉ để hiển thị và gửi telemetry, không điều khiển relay.
 
@@ -62,10 +70,10 @@ Mỗi thiết bị có nhóm topic riêng dưới tiền tố `home/humidity/<de
 | --- | --- | --- | --- | --- |
 | `meta` | ESP32 → broker | Mã thiết bị, phiên bản firmware, kiểu bộ định thời, mức kích relay, IP | 0 | Có |
 | `telemetry` | ESP32 → broker | RH, nhiệt độ, điểm sương, chỉ số nhiệt, chỉ số tiện nghi, RSSI | 0 | Không |
-| `status` | ESP32 → broker | Online/offline, chế độ, trạng thái FSM, trạng thái máy, ngưỡng, offset, cảnh báo | 0 (LWT: 1) | Có |
-| `cmd` | Dashboard → ESP32 | `set_mode`, `mist`, `dehum`, `set_threshold`, `calibrate`, `reset_fault` | 1 | Không |
+| `status` | ESP32 → broker | Online/offline, chế độ, trạng thái FSM, trạng thái máy, khung độ ẩm, offset, cảnh báo | 0 (LWT: 1) | Có |
+| `cmd` | Dashboard → ESP32 | `set_mode`, `mist`, `dehum`, `calibrate`, `reset_fault` | 1 | Không |
 | `cmd/ack` | ESP32 → dashboard | Kết quả xử lý lệnh theo `cmd_id` | 0 | Không |
-| `config` | Broker → ESP32 | Ngưỡng và offset hiệu chỉnh, áp dụng tất cả hoặc không | 1 | Có |
+| `config` | Broker → ESP32 | Offset hiệu chỉnh | 1 | Có |
 
 ESP32 gửi telemetry mỗi 10 giây. Bản tin `status` được gửi ngay khi trạng thái hoặc cảnh báo thay đổi và định kỳ mỗi 30 giây. Thiết bị công bố `online: true` sau khi kết nối. Last Will and Testament (LWT) cập nhật `online: false` khi broker phát hiện kết nối bị ngắt bất ngờ. Lệnh cũng có thể gửi dạng dòng JSON qua cổng serial.
 
@@ -82,7 +90,7 @@ ESP32 gửi telemetry mỗi 10 giây. Bản tin `status` được gửi ngay khi
 }
 ```
 
-Mỗi lệnh có `cmd_id` duy nhất để phát hiện lệnh trùng và đối chiếu phản hồi. Khi đổi ngưỡng, firmware kiểm tra các giá trị nằm trong 20–80% RH, `high - low` tối thiểu 5 điểm phần trăm và `low < target < high`. Offset hiệu chỉnh nằm trong ±10% RH. Ngưỡng và offset được lưu vào flash.
+Mỗi lệnh có `cmd_id` duy nhất để phát hiện lệnh trùng và đối chiếu phản hồi. Offset hiệu chỉnh nằm trong ±10% RH và được lưu vào flash. Lệnh `set_threshold` của bản cũ bị từ chối vì khung độ ẩm được tính tự động.
 
 **Bảo mật.** Chỉ bản mô phỏng Wokwi kết nối broker công khai `broker.hivemq.com` (không TLS, không xác thực). Trên ESP32 thật, thiếu `secrets.h` thì firmware tắt MQTT chứ không dùng broker công khai; `firmware/include/secrets.h` (không commit) trỏ firmware tới broker riêng trong [`server/mosquitto/`](server/mosquitto/), có tài khoản riêng và ACL theo thiết bị nhưng chưa có TLS.
 
@@ -102,7 +110,7 @@ Máy hút ẩm phải tự chạy lại khi được cấp điện trở lại, 
 
 ## Demo và kiểm thử
 
-1. **Mô phỏng Wokwi.** Dùng DHT22, OLED và hai module relay với LED xanh (phun sương) và đỏ (hút ẩm) trên tiếp điểm NO. Build bằng `pio run -e wokwi`. Với Auto và bộ định thời đã sẵn sàng, đặt RH lần lượt ở 35%, 45%, 55% và 45%. Kiểm tra máy tương ứng bật khi vượt ngưỡng khởi động, tắt ở điểm đích sau khi thỏa thời gian chạy tối thiểu và hai LED không sáng đồng thời.
+1. **Mô phỏng Wokwi.** Dùng DHT22, OLED và hai module relay với LED xanh (phun sương) và đỏ (hút ẩm) trên tiếp điểm NO. Build bằng `pio run -e wokwi`. Với Auto và bộ định thời đã sẵn sàng, để 27 °C và đặt RH lần lượt ở 35%, 47%, 57% và 47%. Kiểm tra máy tương ứng bật khi vượt ngưỡng khởi động, tắt ở điểm đích và hai LED không sáng đồng thời.
 2. **Theo dõi bằng MQTTX.** Đăng ký `home/humidity/#` để xem telemetry và trạng thái. Ngắt kết nối mô phỏng để kiểm tra LWT. Trong mô phỏng mất Wi-Fi, kiểm tra vòng điều khiển cục bộ vẫn chạy.
 3. **Broker và trang web.** Chạy `docker compose up -d`, mở `http://<IP máy chủ>:8080`. Kiểm tra số liệu cập nhật, lệnh hợp lệ được OK và lệnh vi phạm bị từ chối kèm lý do trong nhật ký lệnh, trạng thái offline khi rút điện ESP32 (LWT). Kết nối không tài khoản hoặc sai mật khẩu phải bị broker từ chối.
 4. **Thử trên phần cứng.** Chạy bản `bench` (bộ định thời ngắn) trước khi nối tải, sau đó dùng `esp32dev`. Hiệu chỉnh cảm biến với ẩm kế tham chiếu bằng lệnh `calibrate`. Kiểm tra mất số đo, khởi động lại và điều khiển trong phòng thực tế.

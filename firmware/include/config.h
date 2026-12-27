@@ -86,7 +86,11 @@
 #define COMFORT_RH_MAX  60.0f   // %
 #define COMFORT_DP_MAX  16.8f   // deg C: ASHRAE 55 humidity ratio limit 0.012 kg/kg
 
-// ---- Default thresholds (% RH); overridden by values saved in flash ----
-#define DEFAULT_LOW    40.0f
-#define DEFAULT_TARGET 45.0f
-#define DEFAULT_HIGH   50.0f
+// ---- Auto humidity band (% RH), computed from room temperature, not user set ----
+// 40-60 % is the healthy band (WHO, ASHRAE 55, Sterling). In a warm room the top
+// is lowered so the dew point stays at or below COMFORT_DP_MAX, but never below
+// BAND_HIGH_MIN. The target is the middle of the band.
+#define BAND_LOW       40.0f
+#define BAND_HIGH_MAX  60.0f
+#define BAND_HIGH_MIN  50.0f
+#define BAND_T_STEP    1.0f    // deg C: recompute only after this change, keeps the band stable

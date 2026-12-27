@@ -109,7 +109,7 @@
         <div class="band-target" id="bandTarget"></div>
         <div class="band-marker" id="bandMarker"></div>
       </div>
-      <div class="band-scale"><span>0</span><span id="bandText">ngưỡng --</span><span>100</span></div>
+      <div class="band-scale"><span>0</span><span id="bandText">khung --</span><span>100</span></div>
     </div>
     <div class="metrics">
       <div class="metric"><span>Nhiệt độ</span><b id="vT">--</b></div>
@@ -141,7 +141,7 @@
       <span><i class="lg-dash s1"></i>khi phun sương</span>
       <span><i class="lg-dash s2"></i>khi hút ẩm</span>
       <span><i class="lg-band"></i>Khoảng tin cậy</span>
-      <span><i class="lg-ok"></i>Dải ngưỡng</span>
+      <span><i class="lg-ok"></i>Khung phù hợp</span>
     </div>
     <p class="hint">Dự báo mô phỏng từng phút theo luật bật tắt của ESP32: mỗi trạng thái máy có tốc độ đổi RH riêng, học từ lịch sử (chưa đủ thì dùng giá trị mặc định), rồi chỉnh theo xu hướng trực tiếp của trạng thái hiện tại. Lịch sử lưu trên trình duyệt này (tối đa 7 ngày), nên chỉ có khi trang được mở.</p>
   </section>
@@ -165,10 +165,9 @@
       <div class="seg" role="group" aria-label="Chế độ">
         <button data-mode="auto" id="modeAuto">Auto</button>
         <button data-mode="manual" id="modeManual">Manual</button>
-        <button data-mode="demo" id="modeDemo">Demo</button>
       </div>
     </div>
-    <p class="hint" id="modeHint">Ở Auto, ESP32 tự bật tắt máy theo ngưỡng. Chuyển sang Manual để bật tắt bằng tay.</p>
+    <p class="hint" id="modeHint">Ở Auto, ESP32 tự bật tắt máy theo khung phù hợp với nhiệt độ phòng. Chuyển sang Manual để bật tắt bằng tay.</p>
 
     <div class="appliances">
       <div class="appliance" id="mistBox">
@@ -197,26 +196,19 @@
     <label class="inline">Bật tay trong
       <input id="durMin" type="number" min="1" max="240" value="30"> phút, sau đó tự về Auto
     </label>
-    <p class="hint">Bật tắt tay không phải chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén (chế độ Demo bỏ cả thời gian nghỉ này). Liên động và giới hạn an toàn vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
+    <p class="hint">Bật tắt tay không phải chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén. Liên động và giới hạn an toàn vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
     <button class="danger" id="resetFaultBtn" hidden>Xóa lỗi (reset_fault)</button>
   </section>
 
   <!-- Cài đặt -->
   <section class="card">
-    <h2>Ngưỡng và hiệu chỉnh</h2>
-    <form id="thForm" class="grid3">
-      <label>Bật phun sương dưới
-        <input id="thLow" type="number" step="0.5" min="20" max="80" required>
-      </label>
-      <label>Điểm đích
-        <input id="thTarget" type="number" step="0.5" min="20" max="80" required>
-      </label>
-      <label>Bật hút ẩm trên
-        <input id="thHigh" type="number" step="0.5" min="20" max="80" required>
-      </label>
-      <button type="submit">Lưu ngưỡng</button>
-    </form>
-    <p class="hint">20–80% RH, cao − thấp ≥ 5, thấp &lt; đích &lt; cao. Lưu vào flash của ESP32.</p>
+    <h2>Khung phù hợp</h2>
+    <ul class="frame" id="frame">
+      <li><span class="lv" id="frRhLv"></span><span>Độ ẩm</span><b id="frRh">--</b><span class="txt" id="frRhTxt">Đang chờ số đo</span></li>
+      <li><span class="lv" id="frTLv"></span><span>Nhiệt độ</span><b id="frT">--</b><span class="txt" id="frTTxt">Đang chờ số đo</span></li>
+    </ul>
+    <p class="hint" id="frameHint">ESP32 tự tính khung độ ẩm theo nhiệt độ phòng, không cần chỉnh tay.</p>
+    <h3>Hiệu chỉnh cảm biến</h3>
     <form id="calForm" class="grid3">
       <label>Offset hiệu chỉnh (% RH)
         <input id="calOffset" type="number" step="0.1" min="-10" max="10" required>
