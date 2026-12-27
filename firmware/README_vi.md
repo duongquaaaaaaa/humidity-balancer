@@ -49,6 +49,7 @@ Máy hút ẩm: relay 2 (COM2/NO2) đóng ngắt nguồn của máy hút ẩm. X
 
 ```json
 {"cmd_id":"a1","cmd":"set_mode","mode":"manual"}
+{"cmd_id":"a7","cmd":"set_mode","mode":"demo"}
 {"cmd_id":"a2","cmd":"set_threshold","low":40,"target":45,"high":50}
 {"cmd_id":"a3","cmd":"mist","state":"on","duration_min":1}
 {"cmd_id":"a4","cmd":"dehum","state":"off"}
@@ -72,6 +73,8 @@ Có thể theo dõi bằng MQTT Explorer hoặc `mosquitto_sub` với tài kho�
 Khi chạy thật (`esp32dev`), máy hút ẩm đã bật thì chạy ít nhất 5 phút, đã tắt thì nghỉ ít nhất 3 phút mới được bật lại, để bảo vệ máy nén. OLED hiện `Min on ...s` hoặc `Dehum rest ...s` trong lúc chờ. Bản `bench` rút ngắn còn 10 giây.
 
 Ở chế độ Manual, lệnh bật/tắt tay có hiệu lực ngay, không chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm: bật lại máy hút ẩm khi chưa nghỉ đủ sẽ bị từ chối (`compressor protection`).
+
+Chế độ **Demo** (`"mode":"demo"`, hoặc nút Demo trên trang web) bỏ cả 3 phút nghỉ này để bật tắt liên tục khi trình bày. **Chỉ dùng khi relay 2 nối quạt mini**, không dùng với máy hút ẩm thật vì có thể hỏng máy nén. Hai máy vẫn không chạy cùng lúc, giới hạn RH 70 % / 30 % vẫn áp dụng, và hết 30 phút (hoặc `duration_min`) thì tự về Auto.
 
 ## 7. Màn hình OLED và mặt cười
 

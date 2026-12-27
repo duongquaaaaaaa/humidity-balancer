@@ -50,6 +50,7 @@ Ngưỡng bật và tắt khác nhau tạo độ trễ (hysteresis), giúp relay
 - **Liên động và khởi động.** Chỉ một máy được phép chạy tại một thời điểm. Khi khởi động lại, cả hai relay ở trạng thái tắt cho đến khi có số đo hợp lệ và hết thời gian chờ khởi động 30 giây.
 - **Bảo vệ ưu tiên.** Tắt máy phun sương khi RH ≥ 70%. Tắt máy hút ẩm khi RH ≤ 30%. Nếu không có số đo hợp lệ trong 60 giây, tắt cả hai máy và vào `FAULT`; thoát `FAULT` bằng lệnh `reset_fault`.
 - **Điều khiển tay.** Lệnh bật/tắt tay có hiệu lực ngay, không phải chờ thời gian chạy/nghỉ tối thiểu hay 60 giây chuyển máy. Ngoại lệ duy nhất là 3 phút nghỉ của máy hút ẩm (bảo vệ máy nén). Chế độ tay mặc định hết hạn sau 30 phút (đặt được 1–240 phút qua `duration_min`) rồi hệ thống trở về Auto. Liên động và giới hạn an toàn áp dụng ở cả hai chế độ.
+- **Chế độ Demo.** Giống điều khiển tay nhưng bỏ cả 3 phút nghỉ của máy hút ẩm, để bật tắt liên tục khi trình bày. Chỉ dùng khi relay 2 nối quạt mini, không dùng với máy hút ẩm thật. Liên động, giới hạn an toàn và tự về Auto sau 30 phút vẫn áp dụng.
 - **Cảnh báo.** Firmware báo `sensor_fault` (lỗi cảm biến), `wifi_lost` (mất Wi-Fi) và `mold_risk` (nguy cơ nấm mốc khi RH duy trì trên 70% quá một giờ, hoặc nhiệt độ cách điểm sương dưới 2 °C).
 - **Chỉ số tiện nghi.** Từ chỉ số nhiệt, điểm sương và RH, firmware xếp loại `GOOD`/`OK`/`POOR`/`BAD` và hiển thị khuôn mặt động trên OLED. Chỉ số này chỉ để hiển thị và gửi telemetry, không điều khiển relay.
 

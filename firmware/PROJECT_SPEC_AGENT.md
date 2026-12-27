@@ -1,7 +1,7 @@
 # Project Spec: Automatic Humidity Balancing System (final design)
 
 **Team:** Group 12 "Tam dai con ga" | **Field:** Smart Home | **Assignment:** IoT Device Design (Assignment 5)
-**Spec version:** v1.2, 2026-11-29: adds the comfort index and animated OLED face (6.10, 6.11). v1.1, 2026-11-26: the exhaust fan is replaced by a dedicated dehumidifier and the sensor in hand is a DHT11 (supersedes the fan design, proposal v2.0 and the `wokwi` / `wokwi_fan` iterations)
+**Spec version:** v1.3, 2026-12-27: adds Demo mode (6.7). v1.2, 2026-11-29: adds the comfort index and animated OLED face (6.10, 6.11). v1.1, 2026-11-26: the exhaust fan is replaced by a dedicated dehumidifier and the sensor in hand is a DHT11 (supersedes the fan design, proposal v2.0 and the `wokwi` / `wokwi_fan` iterations)
 **Audience:** an AI agent (or engineer) that must understand, build, extend or debug this project without any other context.
 
 ---
@@ -281,7 +281,8 @@ The exhaust-fan design needed a periodic check that the fan actually lowered RH,
 - Hard limits **in every mode including Manual:** mist forced OFF at RH >= 70 %; dehumidifier forced OFF at RH <= 30 %. Starting an appliance is refused if its hard limit is already violated.
 - Minimum ON/OFF times and the lockout between appliances (6.3) apply in Auto. Forced OFF (hard limit, fault) bypasses minimum ON.
 - **Manual commands skip the timing rules:** a Manual ON ignores min OFF and the lockout, a Manual OFF ignores min ON. The one exception is the dehumidifier min OFF (compressor protection), which a Manual ON still respects. Interlock, hard limits and readiness still apply.
-- **Manual mode timeout:** default 30 min (`duration_min` 1-240 on an ON command), then returns to Auto.
+- **Demo mode** (`set_mode` `demo`, v1.3): same as Manual, but a Demo ON also skips the dehumidifier min OFF, so both outputs can be toggled freely in a presentation. Only for the mini fan stand-in on relay 2, **never with a real dehumidifier**. Interlock, hard limits, readiness and the timeout still apply. After it ends, Auto respects min OFF counted from the last switch.
+- **Manual/Demo mode timeout:** default 30 min (`duration_min` 1-240 on an ON command), then returns to Auto.
 - **Sensor trust:** a reading is rejected if invalid, outside 0-100 % RH, or jumps by more than 10 % RH from the previous raw sample. A median-of-3 filter smooths single spikes. No valid reading for 60 s -> both OFF, `FAULT`.
 - **Watchdog:** ESP32 task watchdog (15 s). On reset the relays go to OFF.
 - **No water sensing:** the controller cannot detect an empty mist tank (risk R1).
@@ -301,7 +302,7 @@ The exhaust-fan design needed a periodic check that the fan actually lowered RH,
 Left column shows the readings; the right 40x40 area shows the animated comfort face (6.11).
 
 ```
-AUTO DEHUMID       (face)   <- mode (AUTO / MAN) + short state: BOOT, IDLE, HUMIDIFY, DEHUMID, FAULT
+AUTO DEHUMID       (face)   <- mode (AUTO / MAN / DEMO) + short state: BOOT, IDLE, HUMIDIFY, DEHUMID, FAULT
 59%                (face)   <- RH, large text
 T25.6 DP17.0       (face)   <- temperature, dew point
 Feels 25.8C        (face)   <- NOAA heat index ("feels like")
@@ -345,14 +346,14 @@ Every command needs a unique `cmd_id`; the last 8 ids are remembered and duplica
 
 | Command | Payload example | Notes |
 | --- | --- | --- |
-| Set mode | `{"cmd_id":"a1","cmd":"set_mode","mode":"manual"}` | `auto` or `manual`. Manual starts a 30 min timeout. |
+| Set mode | `{"cmd_id":"a1","cmd":"set_mode","mode":"manual"}` | `auto`, `manual` or `demo`. Manual and Demo start a 30 min timeout. Demo: see 6.7. |
 | Set thresholds | `{"cmd_id":"a2","cmd":"set_threshold","low":40,"target":45,"high":50}` | See validation below. Saved to flash. |
-| Mist on/off | `{"cmd_id":"a3","cmd":"mist","state":"on","duration_min":1}` | Manual mode only. |
-| Dehumidifier on/off | `{"cmd_id":"a4","cmd":"dehum","state":"on","duration_min":1}` | Manual mode only. |
+| Mist on/off | `{"cmd_id":"a3","cmd":"mist","state":"on","duration_min":1}` | Manual or Demo mode only. |
+| Dehumidifier on/off | `{"cmd_id":"a4","cmd":"dehum","state":"on","duration_min":1}` | Manual or Demo mode only. |
 | Calibrate | `{"cmd_id":"a5","cmd":"calibrate","rh_offset":-1.5}` | Within +/-10. Restarts the filter. |
 | Clear fault | `{"cmd_id":"a6","cmd":"reset_fault"}` | Only valid in `FAULT`. |
 
-**Validation rules:** thresholds within 20-80 %; `high - low >= 5`; `low < target < high`; `rh_offset` within +/-10; `state` must be `on`/`off`; manual ON/OFF only in manual mode; reject malformed JSON, missing `cmd_id`/`cmd`, unknown commands, duplicates; reject any request that violates the interlock, hard limits, readiness or the dehumidifier min OFF (compressor protection). Other min timers and the lockout are not checked for Manual commands.
+**Validation rules:** thresholds within 20-80 %; `high - low >= 5`; `low < target < high`; `rh_offset` within +/-10; `state` must be `on`/`off`; manual ON/OFF only in manual or demo mode; reject malformed JSON, missing `cmd_id`/`cmd`, unknown commands, duplicates; reject any request that violates the interlock, hard limits, readiness or the dehumidifier min OFF (compressor protection, not checked in Demo). Other min timers and the lockout are not checked for Manual commands.
 
 **Acknowledgement:** `{"cmd_id":"a2","ok":true}` or `{"cmd_id":"a2","ok":false,"reason":"low must be at least 5 below high"}`.
 
@@ -408,6 +409,8 @@ Run in Wokwi first (short timers), then on hardware (`SIM_TIMERS` = 0).
 | 2 | RH 60 % | Dehumidifier ON after boot delay; stays ON (no periodic check); OFF at RH <= 45 % |
 | 3 | Dehumidifier just turned OFF, RH rises above `high` again | Stays OFF until min OFF (3 min real) has passed; OLED shows `Dehum rest` |
 | 4 | Manual, dehum on, then dehum off immediately; then dehum on again | OFF accepted at once; the second ON is refused: compressor protection (min OFF) |
+| 5 | Demo, dehum on, off, on again immediately | All accepted; mist on while dehum is on is still refused (interlock) |
+| 6 | Demo, wait for the timeout | Returns to Auto |
 | 7 | Manual, RH 72 %, mist on | Refused: hard limit |
 | 8 | Dehum on while mist on | Refused: interlock |
 | 9 | Same `cmd_id` twice | Second rejected as duplicate |

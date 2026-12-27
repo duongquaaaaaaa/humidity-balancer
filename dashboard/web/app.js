@@ -307,7 +307,12 @@ function initControls() {
   };
 
   document.querySelectorAll(".seg button").forEach((b) => {
-    b.onclick = () => sendCmd({ cmd: "set_mode", mode: b.dataset.mode });
+    b.onclick = () => {
+      if (b.dataset.mode === "demo" && !confirm(
+        "Chế độ Demo bỏ 3 phút nghỉ bảo vệ máy nén.\n\n" +
+        "Chỉ dùng khi relay 2 đang nối quạt mini, KHÔNG dùng với máy hút ẩm thật. Bật Demo?")) return;
+      sendCmd({ cmd: "set_mode", mode: b.dataset.mode });
+    };
   });
 
   document.querySelectorAll("button[data-dev]").forEach((b) => {
@@ -426,13 +431,16 @@ function render() {
   // chế độ
   $("modeAuto").setAttribute("aria-pressed", st.mode === "auto");
   $("modeManual").setAttribute("aria-pressed", st.mode === "manual");
+  $("modeDemo").setAttribute("aria-pressed", st.mode === "demo");
   const booting = st.fsm === "BOOT_DELAY";
   document.querySelectorAll(".seg button").forEach((b) => { b.disabled = !canCmd || booting; });
   $("modeHint").textContent = booting
     ? "ESP32 đang khởi động (chờ số đo ổn định, khoảng 30 giây). Sau đó mới đổi chế độ được."
+    : st.mode === "demo"
+    ? "Demo: bật tắt quạt và máy phun sương thoải mái, không phải chờ. Tắt máy này trước khi bật máy kia. Chỉ dùng khi relay 2 nối quạt mini; hết thời gian tự về Auto."
     : st.mode === "manual"
     ? "Manual: bật tắt bằng tay. Hết thời gian bật tay, ESP32 tự về Auto."
-    : "Auto: ESP32 tự bật tắt máy theo ngưỡng. Chuyển sang Manual để bật tắt bằng tay.";
+    : "Auto: ESP32 tự bật tắt máy theo ngưỡng. Chuyển sang Manual hoặc Demo để bật tắt bằng tay.";
 
   // máy
   for (const dev of ["mist", "dehum"]) {
@@ -440,7 +448,7 @@ function render() {
     $(dev + "Box").classList.toggle("on", on);
     $(dev + "State").textContent = st[dev] == null ? "--" : on ? "ĐANG BẬT" : "TẮT";
     document.querySelectorAll(`button[data-dev="${dev}"]`).forEach((b) => {
-      b.disabled = !canCmd || st.mode !== "manual" || st.fsm === "FAULT";
+      b.disabled = !canCmd || (st.mode !== "manual" && st.mode !== "demo") || st.fsm === "FAULT";
     });
   }
   $("resetFaultBtn").hidden = st.fsm !== "FAULT";
@@ -867,7 +875,7 @@ function renderForecast(d, st) {
     if (sim.state0 === 2) notes.push(`Máy hút ẩm đang chạy; RH khoảng ${p60.y.toFixed(0)}% sau 60 phút, chưa về ${th.target}%.`);
     else if (sim.state0 === 1) notes.push(`Máy phun sương đang chạy; RH khoảng ${p60.y.toFixed(0)}% sau 60 phút, chưa lên ${th.target}%.`);
   }
-  if (!sim.auto && (st.mist || st.dehum)) notes.push("Chế độ Manual: dự báo giả định máy giữ nguyên trạng thái.");
+  if (!sim.auto && (st.mist || st.dehum)) notes.push(`Chế độ ${st.mode === "demo" ? "Demo" : "Manual"}: dự báo giả định máy giữ nguyên trạng thái.`);
 
   // Xác suất: RH trong dải sau 60 phút, và chạm 70% trong 60 phút
   const p60 = at(sim, 60);

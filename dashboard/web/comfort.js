@@ -237,7 +237,7 @@ const Comfort = (() => {
       const by = Object.fromEntries(cur.items.map((i) => [i.key, i]));
       if (by.hi.level >= 2) add(3, "Chỉ số nhiệt cao: uống đủ nước, bật quạt hoặc điều hòa, tránh vận động mạnh trong phòng.");
       if (by.mold.level === 3) add(3, "Không khí sát điểm sương: lau khô cửa kính, tường lạnh; mở hút ẩm hoặc điều hòa để tránh đọng nước.");
-      if (by.rh.level >= 2 && cur.tags.includes("humid")) add(by.rh.level, st && st.mode === "manual"
+      if (by.rh.level >= 2 && cur.tags.includes("humid")) add(by.rh.level, st && (st.mode === "manual" || st.mode === "demo")
         ? "Độ ẩm đang cao: chuyển về Auto hoặc bật máy hút ẩm; đóng cửa sổ nếu ngoài trời ẩm."
         : "Độ ẩm đang cao: đóng cửa sổ, hạn chế phơi đồ hoặc đun nấu trong phòng để máy hút ẩm làm việc hiệu quả.");
       if (by.dp.level >= 2 && !hot) add(2, "Điểm sương cao làm phòng oi dù nhiệt độ không quá nóng: giảm độ ẩm hiệu quả hơn là hạ nhiệt.");

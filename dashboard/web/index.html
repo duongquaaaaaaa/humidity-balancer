@@ -155,6 +155,7 @@
       <div class="seg" role="group" aria-label="Chế độ">
         <button data-mode="auto" id="modeAuto">Auto</button>
         <button data-mode="manual" id="modeManual">Manual</button>
+        <button data-mode="demo" id="modeDemo">Demo</button>
       </div>
     </div>
     <p class="hint" id="modeHint">Ở Auto, ESP32 tự bật tắt máy theo ngưỡng. Chuyển sang Manual để bật tắt bằng tay.</p>
@@ -186,7 +187,7 @@
     <label class="inline">Bật tay trong
       <input id="durMin" type="number" min="1" max="240" value="30"> phút, sau đó tự về Auto
     </label>
-    <p class="hint">Bật tắt tay không phải chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén. Liên động và giới hạn an toàn vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
+    <p class="hint">Bật tắt tay không phải chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén (chế độ Demo bỏ cả thời gian nghỉ này). Liên động và giới hạn an toàn vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
     <button class="danger" id="resetFaultBtn" hidden>Xóa lỗi (reset_fault)</button>
   </section>
 

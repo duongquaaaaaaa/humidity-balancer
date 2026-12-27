@@ -17,7 +17,7 @@
 
 #include "config.h"
 
-#define FW_VERSION "1.2.0"
+#define FW_VERSION "1.3.0"
 
 // ============================================================================
 // Timers (ms)
@@ -62,7 +62,18 @@ static const float MAX_JUMP_RH      = 10.0f;
 // Types and global state
 // ============================================================================
 enum Fsm  { FSM_BOOT_DELAY, FSM_IDLE, FSM_HUMIDIFYING, FSM_DEHUMIDIFYING, FSM_FAULT };
-enum Mode { MODE_AUTO, MODE_MANUAL };
+// DEMO = Manual without the compressor rest time. Only for a stand-in load
+// (mini fan) on relay 2, never for a real dehumidifier.
+enum Mode { MODE_AUTO, MODE_MANUAL, MODE_DEMO };
+
+static const char* modeName(Mode m) {
+  switch (m) {
+    case MODE_AUTO:   return "auto";
+    case MODE_MANUAL: return "manual";
+    case MODE_DEMO:   return "demo";
+  }
+  return "?";
+}
 
 static const char* fsmName(Fsm f) {
   switch (f) {
@@ -256,8 +267,8 @@ static Actuator& otherOf(Actuator& a) { return (&a == &mist) ? dehum : mist; }
 
 // Returns nullptr if the appliance may be switched ON, otherwise the reason.
 // manual = true (a Manual command) skips the timing rules except the
-// dehumidifier min OFF, which protects the compressor. Interlock, hard limits
-// and readiness always apply.
+// dehumidifier min OFF, which protects the compressor; Demo mode skips that too.
+// Interlock, hard limits and readiness always apply.
 static const char* onBlocker(Actuator& a, uint32_t now, bool manual) {
   Actuator& o = otherOf(a);
   if (fsm == FSM_FAULT) return "controller in FAULT";
@@ -265,7 +276,7 @@ static const char* onBlocker(Actuator& a, uint32_t now, bool manual) {
   if (o.on) return "interlock: other appliance is on";
   if (&a == &mist && rh >= HARD_MIST_OFF_RH) return "hard limit: RH too high for mist";
   if (&a == &dehum && rh <= HARD_DEHUM_OFF_RH) return "hard limit: RH too low for dehumidifier";
-  if (&a == &dehum && a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs))
+  if (&a == &dehum && mode != MODE_DEMO && a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs))
     return "dehumidifier min OFF time not elapsed (compressor protection)";
   if (manual) return nullptr;
   if (a.everChanged && !elapsed(now, a.lastChangeMs, a.minOffMs)) return "minimum off time not reached";
@@ -444,10 +455,10 @@ static void controlStep(uint32_t now) {
     setFsm(FSM_FAULT);
   }
 
-  // Manual timeout
-  if (mode == MODE_MANUAL && elapsed(now, manualStartMs, manualDurMs)) {
+  // Manual/Demo timeout
+  if (mode != MODE_AUTO && elapsed(now, manualStartMs, manualDurMs)) {
     mode = MODE_AUTO;
-    Serial.println(F("[MODE] manual timeout -> AUTO"));
+    Serial.println(F("[MODE] timeout -> AUTO"));
   }
 
   switch (fsm) {
@@ -476,7 +487,7 @@ static void controlStep(uint32_t now) {
 // ============================================================================
 static void buildStatus(JsonDocument& d) {
   d["online"] = true;
-  d["mode"] = (mode == MODE_AUTO) ? "auto" : "manual";
+  d["mode"] = modeName(mode);
   d["fsm"] = fsmName(fsm);
   d["mist"] = mist.on;
   d["dehum"] = dehum.on;
@@ -530,7 +541,7 @@ static void publishTelemetry() {
   String s; serializeJson(d, s);
   publish(tTelemetry, s, false);
   Serial.printf("[TEL] %s | %s %s mist=%s dehum=%s\n", s.c_str(),
-                mode == MODE_AUTO ? "AUTO" : "MANUAL", fsmName(fsm),
+                modeName(mode), fsmName(fsm),
                 mist.on ? "ON" : "OFF", dehum.on ? "ON" : "OFF");
 }
 
@@ -568,9 +579,10 @@ static void rememberId(const String& id) {
   recentIdx = (recentIdx + 1) % 8;
 }
 
-static void startManual(uint32_t now, uint32_t durMs) {
-  if (mode != MODE_MANUAL) Serial.println(F("[MODE] -> MANUAL"));
-  mode = MODE_MANUAL;
+// m is MODE_MANUAL or MODE_DEMO; both return to Auto after durMs.
+static void startManual(Mode m, uint32_t now, uint32_t durMs) {
+  if (mode != m) Serial.printf("[MODE] -> %s\n", modeName(m));
+  mode = m;
   manualStartMs = now;
   manualDurMs = durMs;
 }
@@ -578,7 +590,7 @@ static void startManual(uint32_t now, uint32_t durMs) {
 static const char* cmdApplianceSwitch(JsonDocument& doc, Actuator& a, uint32_t now) {
   const char* st = doc["state"] | (const char*)nullptr;
   if (!st || (strcmp(st, "on") != 0 && strcmp(st, "off") != 0)) return "state must be on/off";
-  if (mode != MODE_MANUAL) return "manual mode required";
+  if (mode == MODE_AUTO) return "manual or demo mode required";
   uint32_t durMs = MANUAL_DEFAULT_MS;
   if (!doc["duration_min"].isNull()) {
     if (!doc["duration_min"].is<long>()) return "duration_min must be an integer";
@@ -589,7 +601,7 @@ static const char* cmdApplianceSwitch(JsonDocument& doc, Actuator& a, uint32_t n
   if (strcmp(st, "on") == 0) {
     const char* r = switchOn(a, now, true);
     if (r) return r;
-    startManual(now, durMs);
+    startManual(mode, now, durMs);
     return nullptr;
   }
   return switchOff(a, now, true, "manual command");
@@ -645,8 +657,10 @@ static void processCommand(const char* json, size_t len) {
       if (mode != MODE_AUTO) Serial.println(F("[MODE] -> AUTO"));
       mode = MODE_AUTO;
     } else if (m && strcmp(m, "manual") == 0) {
-      startManual(now, MANUAL_DEFAULT_MS);
-    } else r = "mode must be auto or manual";
+      startManual(MODE_MANUAL, now, MANUAL_DEFAULT_MS);
+    } else if (m && strcmp(m, "demo") == 0) {
+      startManual(MODE_DEMO, now, MANUAL_DEFAULT_MS);
+    } else r = "mode must be auto, manual or demo";
   } else if (strcmp(cmd, "set_threshold") == 0) {
     if (doc["low"].isNull() && doc["target"].isNull() && doc["high"].isNull())
       r = "low/target/high required";
@@ -891,7 +905,7 @@ static void oledStep(uint32_t now) {
   // Left column (x 0..85): readings
   display.setTextSize(1);
   display.setCursor(0, 0);
-  snprintf(line, sizeof(line), "%s %s", mode == MODE_AUTO ? "AUTO" : "MAN", fsmShort(fsm));
+  snprintf(line, sizeof(line), "%s %s", mode == MODE_AUTO ? "AUTO" : mode == MODE_DEMO ? "DEMO" : "MAN", fsmShort(fsm));
   display.print(line);
 
   display.setTextSize(2);
