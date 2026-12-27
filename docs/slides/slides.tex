@@ -435,7 +435,7 @@ controlStep(now);
     Hạn chế & Hướng phát triển \\
     \midrule
     Chưa có TLS & TLS trên Mosquitto, \code{WiFiClientSecure} + CA \\
-    Lịch sử chỉ trong trình duyệt & ingest $\to$ RabbitMQ $\to$ InfluxDB, Grafana \\
+    Lịch sử chỉ trong trình duyệt & lưu trên máy chủ (InfluxDB), web đọc từ đó \\
     Dự báo chưa biết thời tiết & thêm độ ẩm ngoài trời (ARX), học theo giờ trong ngày \\
     DHT11 $\pm$5\% RH & DHT22 / SHT31, hiệu chỉnh với ẩm kế \\
     Quạt mini không hút ẩm thật & lắp máy hút ẩm thật, chạy nhiều ngày \\

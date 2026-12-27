@@ -570,7 +570,7 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
     Hạn chế & Ảnh hưởng & Hướng phát triển \\
     \midrule
     Chưa có TLS (8883, WSS) & Dữ liệu và mật khẩu đi không mã hóa; chỉ dùng trong LAN tin cậy & Bật TLS trên Mosquitto, firmware dùng \code{WiFiClientSecure} và nạp chứng chỉ CA; các rủi ro bảo mật khác ở Bảng~\ref{tab:sec-risks} \\
-    Lịch sử lưu trong trình duyệt & Chỉ ghi khi trang đang mở, mỗi trình duyệt một bản & Lưu lịch sử trên máy chủ: ingest $\to$ RabbitMQ $\to$ writer $\to$ InfluxDB, xem bằng Grafana \\
+    Lịch sử lưu trong trình duyệt & Chỉ ghi khi trang đang mở, mỗi trình duyệt một bản & Lưu lịch sử trên máy chủ: ingest $\to$ RabbitMQ $\to$ writer $\to$ InfluxDB, ghi liên tục; trang web đọc lịch sử từ máy chủ qua một API nhỏ \\
     Dự báo giả định tốc độ mỗi trạng thái không đổi & Không biết trước thay đổi đột ngột (mở cửa, mưa), không dùng thời tiết bên ngoài & Mô hình ARX có độ ẩm ngoài trời, học tốc độ theo giờ trong ngày \\
     DHT11 sai số $\pm$5\% RH, phân giải 1\% & Số đo thô, dự báo có sai số tối thiểu 0,5\% & Đổi sang DHT22 hoặc SHT31; hiệu chỉnh với ẩm kế tham chiếu \\
     Quạt mini thay máy hút ẩm & Quạt không hút ẩm: RH không giảm khi ``máy hút ẩm'' chạy, trang web sẽ học được tốc độ hút ẩm gần 0 và có thể báo máy chạy mà RH không giảm & Lắp máy hút ẩm thật, chạy thử nhiều ngày để đo tốc độ thật của phòng \\
@@ -586,7 +586,7 @@ Nhóm đã xây dựng một hệ thống cân bằng độ ẩm chạy trên ES
 
 Trang web biến số đo thành thông tin dễ hiểu: mức tiện nghi theo các chuẩn ASHRAE, WHO, NWS và NOAA, dự báo RH 60 phút tới bằng mô hình theo trạng thái máy, và lời khuyên từ lịch sử. Quá trình tích hợp cũng phát hiện và sửa một lỗi thời gian trong firmware vốn khiến chế độ Manual không giữ được.
 
-Bước tiếp theo là thay quạt mini bằng máy hút ẩm thật, bật TLS và đưa lịch sử lên máy chủ (InfluxDB, Grafana) để phân tích nhiều ngày.
+Bước tiếp theo là thay quạt mini bằng máy hút ẩm thật, bật TLS và đưa lịch sử lên máy chủ (InfluxDB) để trang web phân tích nhiều ngày.
 
 % % ------------------------------------------------------------------ TLTK
 % \begin{thebibliography}{9}
