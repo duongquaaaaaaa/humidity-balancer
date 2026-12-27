@@ -70,7 +70,7 @@ Có thể theo dõi bằng MQTT Explorer hoặc `mosquitto_sub` với tài kho�
 
 Khi chạy thật (`esp32dev`), máy hút ẩm về tới đích là tắt ngay (không có thời gian chạy tối thiểu), đã tắt thì nghỉ ít nhất 3 phút mới được bật lại, để bảo vệ máy nén. OLED hiện `Rest ...s` trong lúc chờ. Bản `bench` rút ngắn còn 10 giây.
 
-Ở chế độ Manual, lệnh bật/tắt tay có hiệu lực ngay, không chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm: bật lại máy hút ẩm khi chưa nghỉ đủ sẽ bị từ chối (`compressor protection`).
+Ở chế độ Manual, lệnh bật/tắt tay có hiệu lực ngay, không phải chờ giữa các lần. Khi lắp máy hút ẩm thật (có máy nén), tự chờ ít nhất 3 phút trước khi bật lại, vì firmware không chặn ở Manual.
 
 Khung độ ẩm (40 % đến 50–60 %) được tự tính theo nhiệt độ phòng, không cần chỉnh. Các giới hạn nằm trong `include/config.h` (`BAND_*`).
 

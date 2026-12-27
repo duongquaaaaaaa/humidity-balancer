@@ -36,7 +36,7 @@ There are no unit tests. Verification is the manual test plan in spec Section 10
 ### Safety invariants (never break these)
 
 - All relay switching goes through `switchOn`/`switchOff`. The interlock, hard limits, min ON/OFF times and the lockout between appliances are checked in `onBlocker`. Never `digitalWrite` the relay pins anywhere else.
-- Hard limits apply in every mode: mist is OFF at RH ≥ 70 %, dehumidifier OFF at RH ≤ 30 %. Forced OFF (`force=true`: hard limit, fault, Manual OFF) bypasses min ON. A Manual ON skips min OFF and the lockout, except the dehumidifier min OFF.
+- Hard limits apply in every mode: mist is OFF at RH ≥ 70 %, dehumidifier OFF at RH ≤ 30 %. Forced OFF (`force=true`: hard limit, fault, Manual OFF) bypasses min ON. A Manual ON skips min OFF and the lockout, including the dehumidifier min OFF.
 - Outputs are written OFF before `pinMode` in `setup()`. The relay level is set by `OUTPUT_ACTIVE_LOW` in `writeOutput`.
-- Dehumidifier min OFF (3 min real) is compressor protection (there is no min ON, by user choice). Don't shorten it for the `esp32dev` build. The old fan effectiveness test and fan lockout were removed on purpose (spec 6.6).
+- Dehumidifier min OFF (3 min real) is compressor protection and applies in Auto only (there is no min ON, by user choice). Don't shorten it for the `esp32dev` build. The old fan effectiveness test and fan lockout were removed on purpose (spec 6.6).
 - Hardware: the load side is not tied to ESP32 GND, and loads are switched through NO contacts (mist on the 12 V positive wire, a 220 V dehumidifier on live only, spec 5.7).

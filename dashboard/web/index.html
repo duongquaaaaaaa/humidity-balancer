@@ -196,7 +196,7 @@
     <label class="inline">Bật tay trong
       <input id="durMin" type="number" min="1" max="240" value="30"> phút, sau đó tự về Auto
     </label>
-    <p class="hint">Bật tắt tay không phải chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén. Liên động và giới hạn an toàn vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
+    <p class="hint">Bật tắt tay có hiệu lực ngay, không phải chờ giữa các lần. Hai máy không chạy cùng lúc: tắt máy này trước khi bật máy kia. Liên động và giới hạn an toàn vẫn được ESP32 kiểm tra; lệnh vi phạm sẽ bị từ chối kèm lý do.</p>
     <button class="danger" id="resetFaultBtn" hidden>Xóa lỗi (reset_fault)</button>
   </section>
 
