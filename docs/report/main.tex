@@ -91,7 +91,7 @@
 % ------------------------------------------------------------------ 1
 \chapter{Giới thiệu}
 
-Humidity Balancer giữ độ ẩm tương đối (RH) của một phòng kín trong dải 40--50\%, điểm đích 45\%, bằng một ESP32 điều khiển máy phun sương và máy hút ẩm qua relay. Người dùng theo dõi và ra lệnh từ trình duyệt qua MQTT, còn vòng điều khiển chạy ngay trên ESP32 nên vẫn hoạt động khi mất Wi-Fi.
+Humidity Balancer giữ độ ẩm tương đối (RH) của một phòng kín trong một khung phù hợp với nhiệt độ phòng, từ 40\% đến 50--60\% RH, bằng một ESP32 điều khiển máy phun sương và máy hút ẩm qua relay. Người dùng theo dõi và ra lệnh từ trình duyệt qua MQTT, còn vòng điều khiển chạy ngay trên ESP32 nên vẫn hoạt động khi mất Wi-Fi.
 
 \section{Bài toán}
 
@@ -100,7 +100,7 @@ Humidity Balancer giữ độ ẩm tương đối (RH) của một phòng kín t
 \section{Mục tiêu}
 
 \begin{enumerate}
-  \item Đo RH và nhiệt độ, lọc nhiễu, tự bật tắt đúng máy để giữ RH trong dải đặt trước.
+  \item Đo RH và nhiệt độ, lọc nhiễu, tự tính khung độ ẩm theo nhiệt độ phòng và tự bật tắt đúng máy để giữ RH trong khung đó.
   \item Bảo đảm an toàn: không bao giờ chạy hai máy cùng lúc, có giới hạn cứng và bảo vệ máy nén.
   \item Giám sát và điều khiển từ xa qua một broker MQTT riêng, có tài khoản và phân quyền.
   \item Cung cấp trang web hiển thị số liệu, đánh giá mức tiện nghi theo tiêu chuẩn, dự báo RH và đưa ra lời khuyên.
@@ -167,7 +167,7 @@ Module relay của nhóm kích mức thấp (active-LOW). Firmware ghi mức T�
 % ------------------------------------------------------------------ 4
 \chapter{Firmware ESP32}
 
-Firmware (PlatformIO, Arduino core cho ESP32, phiên bản 1.2.0) đặt mọi quyết định đóng ngắt relay trên ESP32, nên chế độ Auto vẫn giữ độ ẩm khi mất Wi-Fi hoặc broker. Vòng \code{loop()} không chặn: đọc cảm biến, xử lý lệnh serial, duy trì Wi-Fi và MQTT, xử lý lệnh đang chờ, chạy bộ điều khiển, rồi gửi trạng thái, telemetry và vẽ OLED theo chu kỳ riêng.
+Firmware (PlatformIO, Arduino core cho ESP32, phiên bản 1.5.0) đặt mọi quyết định đóng ngắt relay trên ESP32, nên chế độ Auto vẫn giữ độ ẩm khi mất Wi-Fi hoặc broker. Vòng \code{loop()} không chặn: đọc cảm biến, xử lý lệnh serial, duy trì Wi-Fi và MQTT, xử lý lệnh đang chờ, chạy bộ điều khiển, rồi gửi trạng thái, telemetry và vẽ OLED theo chu kỳ riêng.
 
 \section{Đo và lọc số liệu}
 
@@ -184,6 +184,38 @@ Từ RH và nhiệt độ $T$, firmware tính điểm sương theo công thức 
   T_d = \frac{243{,}12\,\gamma}{17{,}62 - \gamma}
 \end{equation}
 
+\section{Khung độ ẩm tự động theo nhiệt độ}
+
+Cùng một mức RH, phòng càng nóng thì không khí chứa càng nhiều hơi nước và càng oi. Vì vậy firmware không dùng ngưỡng cố định mà tự tính khung độ ẩm từ nhiệt độ phòng $T$:
+\begin{itemize}
+  \item \textbf{Mức dưới} cố định 40\%, dưới mức này da và đường hô hấp bị khô (WHO, ASHRAE 55).
+  \item \textbf{Mức trên} là RH cao nhất để điểm sương không vượt 16,8\,°C, giới hạn tỉ số ẩm 12 g/kg của ASHRAE 55. Đảo công thức Magnus:
+  \begin{equation}
+    RH_{\max}(T) = 100\,\exp\!\Bigl(\frac{17{,}62\cdot 16{,}8}{243{,}12+16{,}8} - \frac{17{,}62\,T}{243{,}12+T}\Bigr),
+  \end{equation}
+  làm tròn xuống rồi kẹp trong 50--60\%: không quá 60\% (mạt bụi, nấm mốc) và không thấp hơn 50\% để khung đủ rộng.
+  \item \textbf{Điểm đích} là điểm giữa khung, làm tròn.
+  \item Khung chỉ tính lại khi nhiệt độ lệch từ 1\,°C trở lên so với lần tính trước, nên không nhảy liên tục theo nhiễu cảm biến.
+\end{itemize}
+
+\begin{table}[H]
+  \centering\small
+  \caption{Khung độ ẩm theo nhiệt độ phòng}
+  \label{tab:band}
+  \begin{tabular}{lccc}
+    \toprule
+    Nhiệt độ phòng & Mức dưới & Điểm đích & Mức trên \\
+    \midrule
+    $\leq$ 25\,°C & 40\% & 50\% & 60\% \\
+    26\,°C & 40\% & 48\% & 56\% \\
+    27\,°C & 40\% & 47\% & 53\% \\
+    $\geq$ 28\,°C & 40\% & 45\% & 50\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Người dùng không chỉnh ngưỡng: lệnh \code{set\_threshold} của bản cũ luôn bị từ chối. Chỉ offset hiệu chỉnh cảm biến được lưu vào flash.
+
 \section{Luật điều khiển}
 
 Ngưỡng bật và tắt khác nhau (hysteresis) để relay không đóng ngắt liên tục quanh một ngưỡng (Bảng~\ref{tab:control}).
@@ -196,13 +228,13 @@ Ngưỡng bật và tắt khác nhau (hysteresis) để relay không đóng ng�
     \toprule
     Máy & Bật khi & Tắt khi & Chạy tối thiểu & Nghỉ tối thiểu \\
     \midrule
-    Máy phun sương & RH $<$ 40\% & RH $\geq$ 45\% & 60 giây & 60 giây \\
-    Máy hút ẩm & RH $>$ 50\% & RH $\leq$ 45\% & 5 phút & 3 phút \\
+    Máy phun sương & RH $<$ mức dưới & RH $\geq$ đích & 60 giây & 60 giây \\
+    Máy hút ẩm & RH $>$ mức trên & RH $\leq$ đích & không có & 3 phút \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-Khi chuyển từ máy này sang máy kia, firmware chờ thêm 60 giây. Thời gian nghỉ 3 phút của máy hút ẩm để bảo vệ máy nén. Ngưỡng có thể đổi qua lệnh, với điều kiện nằm trong 20--80\%, cao trừ thấp ít nhất 5 điểm và thấp $<$ đích $<$ cao; ngưỡng và offset được lưu vào flash. Bản \code{bench} và \code{wokwi} dùng thời gian rút ngắn để thử nhanh.
+Ví dụ ở 27\,°C, máy hút ẩm bật khi RH vượt 53\% và tắt ngay khi RH về 47\%. Máy hút ẩm không có thời gian chạy tối thiểu nên dừng đúng lúc tới đích; thời gian nghỉ 3 phút trước khi bật lại để bảo vệ máy nén. Khi chuyển từ máy này sang máy kia, firmware chờ thêm 60 giây. Bản \code{bench} và \code{wokwi} dùng thời gian rút ngắn để thử nhanh.
 
 \section{Máy trạng thái}
 
@@ -220,11 +252,12 @@ Bộ điều khiển là một máy trạng thái hữu hạn (Hình~\ref{fig:fs
 \begin{itemize}
   \item Mọi lệnh bật tắt relay đi qua hai hàm \code{switchOn}/\code{switchOff}, nơi kiểm tra liên động, giới hạn cứng, thời gian chạy/nghỉ tối thiểu và thời gian chờ giữa hai máy.
   \item Liên động: chỉ một máy chạy tại một thời điểm, ở cả Auto lẫn Manual.
-  \item Lệnh bật tắt tay ở chế độ Manual bỏ qua thời gian chạy/nghỉ tối thiểu và thời gian chờ giữa hai máy, trừ 3 phút nghỉ của máy hút ẩm để bảo vệ máy nén.
+  \item Lệnh bật tắt tay ở chế độ Manual có hiệu lực ngay, bỏ qua mọi thời gian chạy/nghỉ tối thiểu và thời gian chờ giữa hai máy, kể cả 3 phút nghỉ của máy hút ẩm (bản demo dùng quạt mini nên không cần bảo vệ máy nén; với máy hút ẩm thật người dùng phải tự chờ 3 phút). Chế độ Auto vẫn giữ đủ các thời gian này.
   \item Giới hạn cứng ở mọi chế độ: tắt máy phun sương khi RH $\geq$ 70\%, tắt máy hút ẩm khi RH $\leq$ 30\%.
   \item Khởi động: cả hai relay tắt cho tới khi có số đo hợp lệ và hết 30 giây chờ.
   \item Mất số đo hợp lệ 60 giây: tắt cả hai máy và vào \code{FAULT}; chỉ thoát bằng lệnh \code{reset\_fault}.
   \item Chế độ Manual tự hết hạn sau 30 phút (đặt được 1--240 phút), rồi trở về Auto.
+  \item Mất kết nối broker: đang ở Manual mà mất Wi-Fi hoặc broker quá 10 giây thì ESP32 tự về Auto, vì lúc đó không ai điều khiển từ xa được; máy đang chạy sẽ tắt khi RH tới đích. Kết nối lại vẫn ở Auto. Keepalive MQTT 15 giây để sớm phát hiện mất kết nối âm thầm.
   \item Watchdog 15 giây khởi động lại ESP32 nếu chương trình bị treo.
 \end{itemize}
 
@@ -247,10 +280,10 @@ ESP32 nói chuyện với trang web qua một broker Mosquitto 2.0 riêng, chạ
     \midrule
     \code{meta} & ESP32 $\to$ broker & Mã thiết bị, phiên bản firmware, IP & 0 & Có \\
     \code{telemetry} & ESP32 $\to$ broker & RH, nhiệt độ, điểm sương, chỉ số nhiệt, tiện nghi, RSSI; mỗi 10 giây & 0 & Không \\
-    \code{status} & ESP32 $\to$ broker & Online, chế độ, FSM, trạng thái máy, ngưỡng, offset, cảnh báo; khi đổi và mỗi 30 giây & 0 (LWT 1) & Có \\
-    \code{cmd} & Web $\to$ ESP32 & \code{set\_mode}, \code{mist}, \code{dehum}, \code{set\_threshold}, \code{calibrate}, \code{reset\_fault} & 1 & Không \\
+    \code{status} & ESP32 $\to$ broker & Online, chế độ, FSM, trạng thái máy, khung độ ẩm (mức dưới, đích, mức trên, nhiệt độ dùng để tính), offset, cảnh báo; khi đổi và mỗi 30 giây & 0 (LWT 1) & Có \\
+    \code{cmd} & Web $\to$ ESP32 & \code{set\_mode}, \code{mist}, \code{dehum}, \code{calibrate}, \code{reset\_fault} & 1 & Không \\
     \code{cmd/ack} & ESP32 $\to$ web & Kết quả từng lệnh theo \code{cmd\_id} & 0 & Không \\
-    \code{config} & Web $\to$ ESP32 & Ngưỡng và offset, áp dụng tất cả hoặc không & 1 & Có \\
+    \code{config} & Web $\to$ ESP32 & Offset hiệu chỉnh cảm biến & 1 & Có \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -263,7 +296,7 @@ telemetry  {"ts":"2026-12-16T17:41:49+07:00","rh":50,"t":25,
             "comfort_why":[],"wifi_rssi":-59}
 cmd        {"cmd_id":"web-d4","cmd":"dehum","state":"on","duration_min":5}
 cmd/ack    {"cmd_id":"web-d4","ok":false,
-            "reason":"dehumidifier min OFF time not elapsed"}
+            "reason":"interlock: other appliance is on"}
 \end{lstlisting}
 
 \section{Cơ chế đáng chú ý}
@@ -271,7 +304,7 @@ cmd/ack    {"cmd_id":"web-d4","ok":false,
 \begin{itemize}
   \item \textbf{Last Will and Testament (LWT):} khi ESP32 mất kết nối bất ngờ, broker tự đăng \code{\{"online":false\}} lên \code{status}, nên trang web biết thiết bị offline.
   \item \textbf{Bản tin retained:} \code{meta}, \code{status} và \code{config} được broker giữ lại; mở trang lúc nào cũng thấy ngay trạng thái mới nhất. Persistence bật nên chúng còn sau khi khởi động lại broker.
-  \item \textbf{Lệnh có \code{cmd\_id}:} firmware nhớ 8 mã gần nhất và từ chối lệnh trùng. Mọi lệnh đều được phản hồi qua \code{cmd/ack}; lệnh vi phạm liên động, giới hạn cứng hay thời gian tối thiểu bị từ chối kèm lý do.
+  \item \textbf{Lệnh có \code{cmd\_id}:} firmware nhớ 8 mã gần nhất và từ chối lệnh trùng. Mọi lệnh đều được phản hồi qua \code{cmd/ack}; lệnh vi phạm liên động hay giới hạn cứng bị từ chối kèm lý do.
   \item \textbf{Xử lý lệnh ngoài callback:} callback MQTT chỉ chép bản tin vào hàng đợi, vì thư viện PubSubClient dùng lại bộ đệm khi gửi phản hồi.
 \end{itemize}
 
@@ -331,7 +364,7 @@ Hệ thống điều khiển thiết bị điện thật, nên bảo mật khôn
     \addlinespace
     Bí mật & Mật khẩu Wi-Fi, MQTT nằm trong \code{secrets.h}; tệp băm mật khẩu nằm trong \code{passwd}. Cả hai được \code{.gitignore} loại khỏi Git, kho chỉ có tệp mẫu \code{secrets.h.example}. Script \code{add-user.sh} hỏi mật khẩu trực tiếp nên mật khẩu không nằm trong lịch sử lệnh. \\
     \addlinespace
-    Firmware & Mọi lệnh được kiểm tra: JSON hợp lệ, có \code{cmd\_id}, giá trị trong khoảng cho phép. Lệnh trùng \code{cmd\_id} trong 8 lệnh gần nhất bị từ chối, chống gửi lặp lại. Các bất biến an toàn (liên động, giới hạn cứng 70\%/30\%, trạng thái lỗi, Manual tự hết hạn) do ESP32 tự kiểm tra, nên kể cả kẻ có tài khoản \code{dashboard} cũng không thể chạy hai máy cùng lúc hay phun sương khi RH $\geq$ 70\%. Mạch thật thiếu \code{secrets.h} thì tắt MQTT và chỉ điều khiển tại chỗ, không bao giờ tự nối tới broker công khai. \\
+    Firmware & Mọi lệnh được kiểm tra: JSON hợp lệ, có \code{cmd\_id}, giá trị trong khoảng cho phép. Lệnh trùng \code{cmd\_id} trong 8 lệnh gần nhất bị từ chối, chống gửi lặp lại. Các bất biến an toàn (liên động, giới hạn cứng 70\%/30\%, trạng thái lỗi, Manual tự hết hạn, mất broker thì về Auto) do ESP32 tự kiểm tra, nên kể cả kẻ có tài khoản \code{dashboard} cũng không thể chạy hai máy cùng lúc hay phun sương khi RH $\geq$ 70\%. Mạch thật thiếu \code{secrets.h} thì tắt MQTT và chỉ điều khiển tại chỗ, không bao giờ tự nối tới broker công khai. \\
     \addlinespace
     Trang web & Không có backend: mật khẩu chỉ gửi thẳng tới broker. Dữ liệu nhận từ MQTT được hiển thị dạng văn bản thuần (\code{textContent}), không chèn thành HTML, tránh chèn mã độc vào trang. Mật khẩu không bao giờ được lưu lâu dài: nếu người dùng chọn giữ đăng nhập, mật khẩu chỉ nằm trong \code{sessionStorage}, tự xóa khi đóng tab hoặc đăng xuất. \\
     \addlinespace
@@ -380,7 +413,7 @@ Sau khi phân tích rủi ro lần đầu, nhóm đã khắc phục ba điểm: 
 % ------------------------------------------------------------------ 7
 \chapter{Trang web điều khiển}
 
-Trang web là một trang HTML tĩnh do nginx phục vụ ở cổng 8080, kết nối thẳng tới broker qua MQTT over WebSocket (thư viện MQTT.js lưu sẵn trong máy), không cần backend. Máy tính và điện thoại cùng Wi-Fi đều mở được; giao diện tự đổi sáng/tối theo máy. Các ảnh chụp trong chương này là giao diện thật của trang, nhưng số đo, lịch sử và nhật ký là dữ liệu minh họa để thể hiện đủ các trạng thái.
+Trang web là một trang HTML tĩnh do nginx phục vụ ở cổng 8080, kết nối thẳng tới broker qua MQTT over WebSocket (thư viện MQTT.js lưu sẵn trong máy), không cần backend. Máy tính và điện thoại cùng Wi-Fi đều mở được; bố cục tự đổi một, hai hoặc ba cột theo màn hình, và có nút đổi nền sáng/tối. Các ảnh chụp trong chương này là giao diện thật của trang, nhưng số đo, lịch sử và nhật ký là dữ liệu minh họa để thể hiện đủ các trạng thái.
 
 % Ảnh chụp ở màn hình máy tính 1920x1080 (bố cục 3 cột), đặt trên trang ngang.
 % \afterpage để chữ chảy kín trang hiện tại rồi mới chèn trang ngang; hình Khối
@@ -404,13 +437,21 @@ Trang web là một trang HTML tĩnh do nginx phục vụ ở cổng 8080, kết
 \section{Giám sát và điều khiển}
 
 \begin{itemize}
-  \item Số đo: RH kèm thanh ngưỡng, nhiệt độ, điểm sương, chỉ số nhiệt, Wi-Fi, trạng thái máy và thời điểm cập nhật cuối.
+  \item Số đo: RH kèm thanh khung độ ẩm, nhiệt độ, điểm sương, chỉ số nhiệt, Wi-Fi, trạng thái máy và thời điểm cập nhật cuối.
+  \item Khung phù hợp: so RH với khung ESP32 tự tính theo nhiệt độ phòng và nhiệt độ với vùng tiện nghi 23--27\,°C, giải thích khi nào máy nào bật (Hình~\ref{fig:band}).
   \item Cảnh báo: lỗi cảm biến, nấm mốc, mất Wi-Fi, thiết bị offline (từ LWT).
-  \item Điều khiển: chuyển Auto/Manual, bật tắt từng máy (chỉ ở Manual, chọn số phút bật tay), đổi ngưỡng, đổi offset, xóa lỗi. Nút đổi chế độ bị khóa khi ESP32 đang khởi động.
+  \item Điều khiển: chuyển Auto/Manual, bật tắt từng máy (chỉ ở Manual, chọn số phút bật tay; có hiệu lực ngay, không phải chờ giữa các lần), đổi offset hiệu chỉnh, xóa lỗi. Nút đổi chế độ bị khóa khi ESP32 đang khởi động. Trang không còn ô chỉnh ngưỡng vì khung được tính tự động.
   \item Nhật ký lệnh: mỗi lệnh hiện kết quả OK, từ chối kèm lý do, hoặc không phản hồi sau 6 giây. Nhật ký lưu trong trình duyệt (100 lệnh) và ghi cả lệnh gửi từ máy khác.
 \end{itemize}
 
 Hình~\ref{fig:web} là toàn bộ trang; Hình~\ref{fig:control} phóng to khối điều khiển và nhật ký lệnh.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{web-band.png}
+  \caption{Thẻ Khung phù hợp ở 27\,°C: khung 40--53\%, đích 47\%}
+  \label{fig:band}
+\end{figure}
 
 \section{Đánh giá tiện nghi theo tiêu chuẩn}
 
@@ -459,22 +500,22 @@ Một đường xu hướng đơn thuần giả định máy giữ nguyên trạ
   \begin{equation}
     RH_{n+1} = RH_n + \frac{k_{s_n} + \delta}{60}\,\Delta t,
   \end{equation}
-  trong đó trạng thái $s_n$ đổi theo đúng luật của firmware: hysteresis 40/45/50\%, thời gian chạy và nghỉ tối thiểu, thời gian chờ giữa hai máy, giới hạn cứng 70\% và 30\%. Ở chế độ Manual, máy giữ nguyên trạng thái, chỉ giới hạn cứng còn tác dụng.
+  trong đó trạng thái $s_n$ đổi theo đúng luật của firmware: khung độ ẩm hiện tại do ESP32 gửi trong \code{status}, thời gian chạy và nghỉ tối thiểu, thời gian chờ giữa hai máy, giới hạn cứng 70\% và 30\%. Bộ thời gian lấy theo bản firmware đang chạy (\code{sim\_timers} trong \code{meta}: bản \code{bench}, \code{wokwi} dùng thời gian rút ngắn). Ở chế độ Manual, máy giữ nguyên trạng thái, chỉ giới hạn cứng còn tác dụng.
   \item \textbf{Độ bất định.} Sai số của tốc độ cộng dồn theo thời gian:
   \begin{equation}
     \sigma_n = \sqrt{\sigma_0^2 + \Bigl(\sum_{i<n} \mathrm{se}(k_{s_i})\,\Delta t\Bigr)^2},
   \end{equation}
-  với $\sigma_0 \geq 0{,}5\%$ vì DHT11 chỉ đo chẵn 1\%. Giả định phân phối chuẩn, trang tính xác suất RH nằm trong dải ngưỡng sau 60 phút và xác suất chạm 70\% trong 60 phút, không cần huấn luyện mô hình phân loại.
+  với $\sigma_0 \geq 0{,}5\%$ vì DHT11 chỉ đo chẵn 1\%. Giả định phân phối chuẩn, trang tính xác suất RH nằm trong khung sau 60 phút và xác suất chạm 70\% trong 60 phút, không cần huấn luyện mô hình phân loại.
 \end{enumerate}
 
-Kết quả là các nhận định như ``Máy hút ẩm dự kiến tự bật sau khoảng 17 phút (RH vượt 50\%)'', và đường dự báo bẻ góc, đổi màu tại các thời điểm máy bật tắt (Hình~\ref{fig:forecast}). Dưới biểu đồ, trang ghi tốc độ đang dùng cho từng trạng thái và nguồn của nó (trực tiếp, từ bao nhiêu giờ lịch sử, hay mặc định).
+Kết quả là các nhận định như ``Máy hút ẩm dự kiến tự bật sau khoảng 13 phút (RH vượt 53\%)'', và đường dự báo bẻ góc, đổi màu tại các thời điểm máy bật tắt (Hình~\ref{fig:forecast}). Dưới biểu đồ, trang ghi tốc độ đang dùng cho từng trạng thái và nguồn của nó (trực tiếp, từ bao nhiêu giờ lịch sử, hay mặc định).
 
 Nhóm đã cân nhắc các cách khác. Logistic regression là thuật toán phân loại, chỉ cho xác suất có/không, cần nhiều dữ liệu có nhãn và không cho giá trị RH. Mạng nơ-ron (LSTM) cần nhiều dữ liệu hơn hẳn lượng lịch sử có trong trình duyệt và khó giải thích. Mô hình theo trạng thái máy dùng chính luật điều khiển của hệ thống, nên dự báo được thời điểm máy bật tắt và dễ kiểm chứng.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.85\textwidth]{web-forecast.png}
-  \caption{Khối dự báo độ ẩm: máy hút ẩm dự kiến tự bật khi RH vượt 50\% (lịch sử minh họa)}
+  \caption{Khối dự báo độ ẩm ở 27\,°C: máy hút ẩm dự kiến tự bật khi RH vượt 53\% rồi kéo RH về đích 47\% (lịch sử minh họa)}
   \label{fig:forecast}
 \end{figure}
 
@@ -482,7 +523,7 @@ Nhóm đã cân nhắc các cách khác. Logistic regression là thuật toán p
 
 Lịch sử RH, nhiệt độ và trạng thái máy được lưu trong trình duyệt tới 7 ngày (6 giờ gần nhất giữ từng điểm, cũ hơn gộp trung bình 5 phút). Từ đó trang tính cho 24 giờ qua:
 \begin{itemize}
-  \item Tỉ lệ thời gian RH lý tưởng và trong ngưỡng, RH trung bình và cao nhất, số giờ RH $\geq$ 70\%.
+  \item Tỉ lệ thời gian RH lý tưởng và trong khung, RH trung bình và cao nhất, số giờ RH $\geq$ 70\%.
   \item Tốc độ máy hút ẩm và máy phun sương thay đổi RH (\%/giờ), suy ra thời gian về điểm đích; phát hiện máy chạy mà RH không đổi.
   \item Tốc độ phòng tự hấp ẩm khi tắt máy, cho biết có nguồn ẩm như cửa mở, phơi đồ, nấu ăn.
   \item Khung giờ RH cao nhất trong ngày khi có từ 2 ngày số liệu.
@@ -506,16 +547,36 @@ Hệ thống đã chạy đầu cuối trên phần cứng thật: ESP32 vào Wi
   Hạng mục & Cách kiểm tra & Kết quả \\
   \midrule
   \endhead
-  Biên dịch firmware & Build ba bản \code{esp32dev}, \code{bench}, \code{wokwi} & Cả ba thành công \\
+  Biên dịch firmware 1.5.0 & Build ba bản \code{esp32dev}, \code{bench}, \code{wokwi} & Cả ba thành công \\
   Wi-Fi và MQTT & Đọc Serial và log broker sau khi nạp & \code{[MQTT] connected}, broker ghi đúng tài khoản thiết bị \\
   Xác thực broker & Kết nối không tài khoản; sai mật khẩu trên trang web & Bị từ chối \code{not authorised}; trang báo sai mật khẩu \\
   Phân quyền ACL & Tài khoản \code{dashboard} gửi số đo giả vào \code{telemetry} & Broker bỏ qua, không ai nhận được \\
-  Lệnh điều khiển & Chuyển Manual, bật phun sương, đổi ngưỡng; bật hút ẩm khi chưa đủ thời gian nghỉ & OK cho lệnh hợp lệ; lệnh vi phạm bị từ chối kèm lý do \\
+  Lệnh điều khiển & Chuyển Manual rồi gửi liên tiếp lệnh bật, tắt hai máy từ trang web trên ESP32 thật & Mọi lệnh hợp lệ được OK, relay đổi ngay, không phải chờ \\
   Trang web & Chrome không giao diện bấm thử trên máy tính và điện thoại & Hiển thị đúng, không lỗi JavaScript \\
   Tiện nghi và dự báo & So công thức với firmware và NOAA; 50 giờ lịch sử giả & Điểm sương khớp firmware; nhận đúng tốc độ hút ẩm $-6$\%/giờ và tự tăng $+3$\%/giờ \\
   Nhật ký lệnh & Gửi lệnh từ trang và từ máy khác rồi tải lại trang & Nhật ký còn nguyên, ghi cả lệnh từ máy khác \\
   \bottomrule
 \end{longtable}
+
+Các hành vi mới của bản 1.5.0 được kiểm tra theo kế hoạch trong đặc tả (mục 10), chạy trên bản \code{bench} trước khi demo (Bảng~\ref{tab:tests15}).
+
+\begin{table}[H]
+  \centering\small
+  \caption{Kịch bản kiểm thử các hành vi mới của bản 1.5.0}
+  \label{tab:tests15}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.6cm} X}
+    \toprule
+    Thao tác & Kết quả mong đợi \\
+    \midrule
+    Nhiệt độ 24\,°C rồi 30\,°C & Khung đổi từ 40/50/60 sang 40/45/50 \\
+    Gửi \code{set\_threshold} & Bị từ chối: khung được tính tự động \\
+    Manual: bật, tắt, bật lại máy hút ẩm liên tiếp & Cả ba lệnh được chấp nhận \\
+    Manual, bật máy hút ẩm khi máy phun sương đang chạy & Bị từ chối: liên động \\
+    Manual, dừng broker & Khoảng 10 giây sau khi phát hiện mất kết nối, ESP32 về Auto; broker chạy lại vẫn ở Auto \\
+    Auto, máy hút ẩm vừa tắt, RH lại vượt mức trên & Chờ đủ 3 phút nghỉ mới bật lại \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 % \section{Lỗi tìm ra và cách sửa}
 
@@ -547,16 +608,16 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
     \toprule
     Thành viên & Mảng & Công việc cụ thể & Báo cáo, slide \\
     \midrule
-    \memberA & Phần cứng và firmware ESP32 & Chọn linh kiện, đấu nối, an toàn điện; lọc cảm biến, máy trạng thái, hysteresis, bất biến an toàn, OLED; mô phỏng Wokwi, nạp và thử bản \code{bench}; hiệu chỉnh cảm biến & Chương 2, 3, 4 \\
+    \memberA & Phần cứng và firmware ESP32 & Chọn linh kiện, đấu nối, an toàn điện; lọc cảm biến, máy trạng thái, khung độ ẩm theo nhiệt độ, hysteresis, bất biến an toàn, OLED; mô phỏng Wokwi, nạp và thử bản \code{bench}; hiệu chỉnh cảm biến & Chương 1, 2, 3, 4 \\
     \addlinespace
     \memberB & Máy chủ, MQTT và tích hợp & Thiết kế topic, QoS, LWT, giao thức lệnh và ack; dựng Mosquitto bằng Docker Compose, tài khoản, ACL, tách \code{secrets.h}; tích hợp ESP32 với broker; phân tích rủi ro và kiểm thử bảo mật; gỡ lỗi tích hợp & Chương 5, 6, 8 \\
     \addlinespace
-    \memberC & Trang web và tài liệu & Giao diện giám sát và điều khiển, nhật ký lệnh; đánh giá tiện nghi theo chuẩn và khuôn mặt động; dự báo RH, phân tích lịch sử, lời khuyên; tổng hợp báo cáo và slide & Chương 1, 7, 10, 11 \\
+    \memberC & Trang web và tài liệu & Giao diện giám sát và điều khiển, nhật ký lệnh; đánh giá tiện nghi theo chuẩn và khuôn mặt động; dự báo RH, phân tích lịch sử, lời khuyên; tổng hợp báo cáo và slide & Chương 7, 10, 11 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\textbf{Việc chung cả nhóm:} thống nhất đặc tả và ngưỡng điều khiển, chạy demo đầu cuối, review chéo code (mỗi người review mảng của một người khác) và đọc duyệt báo cáo trước khi nộp.
+\textbf{Việc chung cả nhóm:} thống nhất đặc tả và luật điều khiển, chạy demo đầu cuối, review chéo code (mỗi người review mảng của một người khác) và đọc duyệt báo cáo trước khi nộp.
 
 % ------------------------------------------------------------------ 10
 \chapter{Hạn chế và hướng phát triển}
@@ -574,6 +635,8 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
     Dự báo giả định tốc độ mỗi trạng thái không đổi & Không biết trước thay đổi đột ngột (mở cửa, mưa), không dùng thời tiết bên ngoài & Mô hình ARX có độ ẩm ngoài trời, học tốc độ theo giờ trong ngày \\
     DHT11 sai số $\pm$5\% RH, phân giải 1\% & Số đo thô, dự báo có sai số tối thiểu 0,5\% & Đổi sang DHT22 hoặc SHT31; hiệu chỉnh với ẩm kế tham chiếu \\
     Quạt mini thay máy hút ẩm & Quạt không hút ẩm: RH không giảm khi ``máy hút ẩm'' chạy, trang web sẽ học được tốc độ hút ẩm gần 0 và có thể báo máy chạy mà RH không giảm & Lắp máy hút ẩm thật, chạy thử nhiều ngày để đo tốc độ thật của phòng \\
+    Manual không giữ 3 phút nghỉ của máy hút ẩm & Hợp với quạt mini; với máy nén thật, bật lại quá sớm có thể làm hỏng máy & Khi lắp máy hút ẩm thật, bật lại thời gian nghỉ cho lệnh Manual \\
+    Khung độ ẩm cố định theo chuẩn & Người dùng không chỉnh được theo sở thích riêng & Cho chỉnh trong giới hạn an toàn, vẫn giữ khung tự động làm mặc định \\
     Liên động chỉ bằng phần mềm & Một lỗi phần mềm có thể bật cả hai tải & Với quạt mini, cả hai tải đều là DC nên thêm được liên động bằng dây: cấp nguồn quạt qua tiếp điểm NC của relay phun sương \\
     \bottomrule
   \end{tabularx}
@@ -582,7 +645,7 @@ Công việc chia thành ba mảng tương ứng ba lớp của hệ thống. M�
 % ------------------------------------------------------------------ 11
 \chapter{Kết luận}
 
-Nhóm đã xây dựng một hệ thống cân bằng độ ẩm chạy trên ESP32 thật, tự giữ RH trong dải 40--50\% cả khi mất mạng, được giám sát và điều khiển qua broker MQTT riêng có xác thực và phân quyền. An toàn được đặt trong firmware chứ không phụ thuộc người dùng: liên động, giới hạn cứng, bảo vệ máy nén và trạng thái lỗi.
+Nhóm đã xây dựng một hệ thống cân bằng độ ẩm chạy trên ESP32 thật, tự giữ RH trong khung 40\% đến 50--60\% tính theo nhiệt độ phòng, cả khi mất mạng, được giám sát và điều khiển qua broker MQTT riêng có xác thực và phân quyền. An toàn được đặt trong firmware chứ không phụ thuộc người dùng: liên động, giới hạn cứng, bảo vệ máy nén ở chế độ Auto, trạng thái lỗi, và tự về Auto khi mất kết nối broker.
 
 Trang web biến số đo thành thông tin dễ hiểu: mức tiện nghi theo các chuẩn ASHRAE, WHO, NWS và NOAA, dự báo RH 60 phút tới bằng mô hình theo trạng thái máy, và lời khuyên từ lịch sử. Quá trình tích hợp cũng phát hiện và sửa một lỗi thời gian trong firmware vốn khiến chế độ Manual không giữ được.
 
