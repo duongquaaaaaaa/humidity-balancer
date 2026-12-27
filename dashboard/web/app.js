@@ -42,6 +42,29 @@ function save(obj) {
   localStorage.setItem(STORE, JSON.stringify({ ...loadSaved(), ...obj }));
 }
 
+// ---------------------------------------------------------------- nền sáng/tối
+const THEME_KEY = STORE + ":theme";
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  // nút ghi chế độ sẽ chuyển sang
+  $("themeBtn").textContent = theme === "dark" ? "☀️ Nền sáng" : "🌙 Nền tối";
+}
+function initTheme() {
+  const root = document.documentElement;
+  applyTheme(root.dataset.theme);
+  $("themeBtn").onclick = () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch {}
+    applyTheme(next);
+  };
+  // chưa tự chọn thì đổi theo hệ thống
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch {}
+    if (!saved) applyTheme(e.matches ? "dark" : "light");
+  });
+}
+
 // ---------------------------------------------------------------- đăng nhập
 function initLogin() {
   const s = loadSaved();
@@ -984,6 +1007,7 @@ function toast(text) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
+initTheme();
 initLogin();
 initControls();
 renderLog();

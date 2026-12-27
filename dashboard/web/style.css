@@ -12,23 +12,23 @@
   --band: #e6edf3;
   --band-ok: #b9dcf5;
   --radius: 12px;
-  color-scheme: light dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1419;
-    --card: #182028;
-    --text: #e6edf3;
-    --muted: #93a1ae;
-    --line: #2a3541;
-    --accent: #4aa8f0;
-    --accent-text: #0b1620;
-    --ok: #4cc27f;
-    --warn: #f0a742;
-    --bad: #ff6b6b;
-    --band: #24303c;
-    --band-ok: #1f4f73;
-  }
+/* data-theme do đoạn script đầu trang đặt: lựa chọn đã lưu, chưa chọn thì theo hệ thống */
+:root[data-theme="dark"] {
+  --bg: #0f1419;
+  --card: #182028;
+  --text: #e6edf3;
+  --muted: #93a1ae;
+  --line: #2a3541;
+  --accent: #4aa8f0;
+  --accent-text: #0b1620;
+  --ok: #4cc27f;
+  --warn: #f0a742;
+  --bad: #ff6b6b;
+  --band: #24303c;
+  --band-ok: #1f4f73;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }

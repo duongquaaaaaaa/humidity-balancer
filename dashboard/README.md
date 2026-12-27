@@ -18,6 +18,7 @@ Trang HTML tĩnh kết nối thẳng tới Mosquitto qua MQTT over WebSocket (c�
 - Xem RH, nhiệt độ, điểm sương, chỉ số nhiệt, tiện nghi, Wi-Fi và trạng thái FSM; thanh ngưỡng cho thấy RH so với dải bật/tắt.
 - Cảnh báo `sensor_fault`, `mold_risk`, `wifi_lost` và thiết bị offline (LWT).
 - Chuyển Auto/Manual/Demo, bật/tắt máy phun sương và máy hút ẩm (ở Manual hoặc Demo, có thời gian bật tay 1–240 phút), đổi ngưỡng, offset hiệu chỉnh, `reset_fault` khi ở `FAULT`. Bật tắt tay có hiệu lực ngay, không chờ thời gian chạy/nghỉ tối thiểu, trừ 3 phút nghỉ của máy hút ẩm. Demo bỏ cả 3 phút nghỉ này nên trang hỏi xác nhận trước khi bật: chỉ dùng khi relay 2 nối quạt mini.
+- Nút nền sáng/tối ở đầu trang; lựa chọn lưu trong trình duyệt, chưa chọn thì theo hệ thống.
 - Bố cục tự đổi theo màn hình: một cột trên điện thoại, 2 cột từ 1200px và 3 cột từ 1500px trên máy tính.
 - Mỗi lệnh có `cmd_id` mới; nhật ký hiển thị kết quả từ `cmd/ack` (OK, từ chối kèm lý do, hoặc không phản hồi sau 6 giây). Nhật ký lưu trong `localStorage` (100 lệnh gần nhất) nên còn sau khi tải lại trang, và ghi cả lệnh do trình duyệt khác gửi trong lúc trang đang mở.
 - Tự liệt kê các thiết bị thấy dưới `home/humidity/+/`.
