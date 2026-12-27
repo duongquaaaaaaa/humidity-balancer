@@ -403,7 +403,7 @@ function render() {
     div.textContent = text;
     alerts.append(div);
   };
-  if (selected && st.online === false) addAlert("ESP32 đang offline (mất kết nối broker). Vòng điều khiển cục bộ vẫn chạy.", "warn");
+  if (selected && st.online === false) addAlert("ESP32 đang offline (mất kết nối broker). ESP32 tự về Auto và tiếp tục giữ độ ẩm.", "warn");
   for (const a of st.alerts || []) addAlert(ALERT_TEXT[a] || a, a === "wifi_lost" ? "warn" : "");
 
   // số đo
@@ -442,7 +442,7 @@ function render() {
   $("modeHint").textContent = booting
     ? "ESP32 đang khởi động (chờ số đo ổn định, khoảng 30 giây). Sau đó mới đổi chế độ được."
     : st.mode === "manual"
-    ? "Manual: bật tắt bằng tay. Hết thời gian bật tay, ESP32 tự về Auto."
+    ? "Manual: bật tắt bằng tay. Hết thời gian bật tay hoặc mất kết nối server, ESP32 tự về Auto."
     : "Auto: ESP32 tự bật tắt máy theo khung phù hợp với nhiệt độ phòng. Chuyển sang Manual để bật tắt bằng tay.";
 
   // máy

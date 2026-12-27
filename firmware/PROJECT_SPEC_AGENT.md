@@ -1,7 +1,7 @@
 # Project Spec: Automatic Humidity Balancing System (final design)
 
 **Team:** Group 12 "Tam dai con ga" | **Field:** Smart Home | **Assignment:** IoT Device Design (Assignment 5)
-**Spec version:** v1.4, 2026-12-27: automatic humidity band from room temperature, `set_threshold` removed, dehumidifier min ON removed (6.2, 6.3), Manual commands skip all timers (6.7). v1.2, 2026-11-29: adds the comfort index and animated OLED face (6.10, 6.11). v1.1, 2026-11-26: the exhaust fan is replaced by a dedicated dehumidifier and the sensor in hand is a DHT11 (supersedes the fan design, proposal v2.0 and the `wokwi` / `wokwi_fan` iterations)
+**Spec version:** v1.5, 2026-12-27: Manual returns to Auto when the broker is lost (6.7). v1.4, 2026-12-27: automatic humidity band from room temperature, `set_threshold` removed, dehumidifier min ON removed (6.2, 6.3), Manual commands skip all timers (6.7). v1.2, 2026-11-29: adds the comfort index and animated OLED face (6.10, 6.11). v1.1, 2026-11-26: the exhaust fan is replaced by a dedicated dehumidifier and the sensor in hand is a DHT11 (supersedes the fan design, proposal v2.0 and the `wokwi` / `wokwi_fan` iterations)
 **Audience:** an AI agent (or engineer) that must understand, build, extend or debug this project without any other context.
 
 ---
@@ -293,6 +293,7 @@ The exhaust-fan design needed a periodic check that the fan actually lowered RH,
 - Minimum ON/OFF times and the lockout between appliances (6.3) apply in Auto. Forced OFF (hard limit, fault) bypasses minimum ON.
 - **Manual commands skip the timing rules:** a Manual ON ignores min OFF and the lockout, a Manual OFF ignores min ON. This includes the dehumidifier min OFF (user choice, the load is a mini fan): with a real compressor the user must wait 3 min before a Manual ON. Interlock, hard limits and readiness still apply.
 - **Manual mode timeout:** default 30 min (`duration_min` 1-240 on an ON command), then returns to Auto.
+- **Broker loss:** in Manual, losing Wi-Fi or the broker for 10 s returns to Auto, because nobody can switch the appliances remotely. A running appliance then follows the Auto rules (OFF at target). The controller stays in Auto after reconnecting. Manual can still be set from the serial console while offline.
 - **Sensor trust:** a reading is rejected if invalid, outside 0-100 % RH, or jumps by more than 10 % RH from the previous raw sample. A median-of-3 filter smooths single spikes. No valid reading for 60 s -> both OFF, `FAULT`.
 - **Watchdog:** ESP32 task watchdog (15 s). On reset the relays go to OFF.
 - **No water sensing:** the controller cannot detect an empty mist tank (risk R1).
@@ -419,6 +420,7 @@ Run in Wokwi first (short timers), then on hardware (`SIM_TIMERS` = 0).
 | 2 | RH 65 % | Dehumidifier ON after boot delay; stays ON (no periodic check); OFF as soon as RH <= target |
 | 3 | Dehumidifier just turned OFF, RH rises above `high` again | Stays OFF until min OFF (3 min real) has passed; OLED shows `Rest` |
 | 4 | Manual, dehum on, off, on again immediately | All accepted |
+| 6 | Manual, stop the broker | Back to Auto about 10 s after the loss is detected; still Auto after the broker returns |
 | 7 | Manual, RH 72 %, mist on | Refused: hard limit |
 | 8 | Dehum on while mist on | Refused: interlock |
 | 9 | Same `cmd_id` twice | Second rejected as duplicate |

@@ -17,7 +17,7 @@ Trang HTML tĩnh kết nối thẳng tới Mosquitto qua MQTT over WebSocket (c�
 - Lịch sử (RH, nhiệt độ, trạng thái máy) lưu trong `localStorage` của trình duyệt tối đa 7 ngày: 6 giờ gần nhất giữ từng điểm, cũ hơn gộp trung bình 5 phút. Chỉ tích lũy khi trang đang mở, và mỗi trình duyệt có một bản riêng. Hướng phát triển là lưu lịch sử trên máy chủ để trang đọc từ đó (xem [README chính](../README.md#hướng-phát-triển)).
 - Xem RH, nhiệt độ, điểm sương, chỉ số nhiệt, tiện nghi, Wi-Fi và trạng thái FSM; thanh độ ẩm cho thấy RH so với khung. Thẻ “Khung phù hợp” so độ ẩm với khung ESP32 tự tính theo nhiệt độ phòng, và nhiệt độ với vùng tiện nghi 23–27 °C.
 - Cảnh báo `sensor_fault`, `mold_risk`, `wifi_lost` và thiết bị offline (LWT).
-- Chuyển Auto/Manual, bật/tắt máy phun sương và máy hút ẩm (chỉ ở Manual, có thời gian bật tay 1–240 phút), offset hiệu chỉnh, `reset_fault` khi ở `FAULT`. Bật tắt tay có hiệu lực ngay, không phải chờ giữa các lần.
+- Chuyển Auto/Manual, bật/tắt máy phun sương và máy hút ẩm (chỉ ở Manual, có thời gian bật tay 1–240 phút), offset hiệu chỉnh, `reset_fault` khi ở `FAULT`. Bật tắt tay có hiệu lực ngay, không phải chờ giữa các lần. ESP32 mất kết nối broker quá 10 giây thì tự về Auto.
 - Nút nền sáng/tối ở đầu trang; lựa chọn lưu trong trình duyệt, chưa chọn thì theo hệ thống.
 - Bố cục tự đổi theo màn hình: một cột trên điện thoại, 2 cột từ 1200px và 3 cột từ 1500px trên máy tính.
 - Mỗi lệnh có `cmd_id` mới; nhật ký hiển thị kết quả từ `cmd/ack` (OK, từ chối kèm lý do, hoặc không phản hồi sau 6 giây). Nhật ký lưu trong `localStorage` (100 lệnh gần nhất) nên còn sau khi tải lại trang, và ghi cả lệnh do trình duyệt khác gửi trong lúc trang đang mở.

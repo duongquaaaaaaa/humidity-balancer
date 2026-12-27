@@ -17,7 +17,7 @@
 
 #include "config.h"
 
-#define FW_VERSION "1.4.2"
+#define FW_VERSION "1.5.0"
 
 // ============================================================================
 // Timers (ms)
@@ -47,6 +47,7 @@ static const uint32_t TELEMETRY_MS      = 10000;
 static const uint32_t STATUS_MS         = 30000;
 static const uint32_t OLED_MS           = 120;    // ~8 fps for the face animation
 static const uint32_t MANUAL_DEFAULT_MS = 30UL * 60UL * 1000UL;
+static const uint32_t LINK_LOST_MS      = 10000;  // broker lost this long in Manual -> Auto
 static const uint32_t WIFI_RETRY_MS     = 30000;
 static const uint32_t MQTT_RETRY_MS     = 5000;
 static const uint32_t WDT_TIMEOUT_S     = 15;
@@ -445,6 +446,24 @@ static void updateAlerts(uint32_t now) {
   alertWifi   = wifiEnabled && WiFi.status() != WL_CONNECTED;
 }
 
+// Nobody can reach the appliances remotely once the broker is lost, so Manual
+// falls back to Auto. Only a loss counts: a board that never had a broker, or
+// already lost it, can still be put in Manual from the serial console.
+static void checkLink(uint32_t now) {
+  static bool linkUp = false;
+  static uint32_t lastUpMs = 0;
+  if (WiFi.status() == WL_CONNECTED && mqtt.connected()) {
+    linkUp = true;
+    lastUpMs = now;
+  } else if (linkUp && elapsed(now, lastUpMs, LINK_LOST_MS)) {
+    linkUp = false;
+    if (mode == MODE_MANUAL) {
+      mode = MODE_AUTO;
+      Serial.println(F("[MODE] broker lost -> AUTO"));
+    }
+  }
+}
+
 static void controlStep(uint32_t now) {
   // Sensor stale -> FAULT
   if (fsm != FSM_FAULT && elapsed(now, lastValidMs, SENSOR_STALE_MS)) {
@@ -459,6 +478,7 @@ static void controlStep(uint32_t now) {
     Serial.println(F("[MODE] timeout -> AUTO"));
   }
 
+  checkLink(now);
   updateBand();
 
   switch (fsm) {
@@ -1009,7 +1029,7 @@ void setup() {
     mqtt.setCallback(mqttCallback);
     mqtt.setBufferSize(1024);
     mqtt.setSocketTimeout(5);
-    mqtt.setKeepAlive(30);
+    mqtt.setKeepAlive(15);   // notice a silent broker loss within about 30 s
     if (!mqttEnabled) Serial.println(F("[MQTT] no broker set (include/secrets.h missing?); MQTT disabled"));
   } else {
     Serial.println(F("[WIFI] not configured (edit include/config.h); running offline"));
