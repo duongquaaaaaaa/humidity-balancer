@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-ESP32 automatic humidity controller (university IoT assignment, Group 12): DHT sensor + SSD1306 OLED + 2-channel relay switching a 12 V mist maker (relay 1, GPIO 26) and a dedicated dehumidifier (relay 2, GPIO 27; replaced the exhaust fan in spec v1.1, not bought yet). `PROJECT_SPEC_AGENT.md` is the source of truth. Section 5 covers hardware and pins, Section 6 firmware behavior, Section 7 commands, Section 8 MQTT and Section 10 the test plan. If you change behavior, update the spec in the same change. `README_vi.md` is the Vietnamese user guide.
+ESP32 automatic humidity controller (university IoT assignment, Group 12): DHT sensor + SSD1306 OLED + 2-channel relay switching a 12 V mist maker (relay 1, GPIO 26) and a dedicated dehumidifier (relay 2, GPIO 27; replaced the exhaust fan in spec v1.1; too expensive, so the demo uses a mini DC fan on relay 2 as a stand-in, and the firmware still treats it as a dehumidifier). `PROJECT_SPEC_AGENT.md` is the source of truth. Section 5 covers hardware and pins, Section 6 firmware behavior, Section 7 commands, Section 8 MQTT and Section 10 the test plan. If you change behavior, update the spec in the same change. `README_vi.md` is the Vietnamese user guide.
 
 This is a PlatformIO project (Arduino framework, `espressif32@6.9.0`, so Arduino core 2.0.x). The spec's paths `wokwi_single/sketch.ino` etc. were replaced by this layout: `src/main.cpp` (all firmware), `include/config.h` (WiFi/MQTT/pins/defaults), and `diagram.json` + `wokwi.toml` at the root for the Wokwi VS Code simulator.
 

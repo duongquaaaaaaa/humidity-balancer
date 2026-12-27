@@ -23,6 +23,6 @@ Trang HTML tĩnh kết nối thẳng tới Mosquitto qua MQTT over WebSocket (c�
 docker compose up -d mosquitto web
 ```
 
-Mở `http://<IP máy chạy Docker>:8080` trên máy tính hoặc điện thoại cùng Wi-Fi, đăng nhập bằng tài khoản `dashboard`. Ô máy chủ tự điền IP của trang. Tùy chọn “Nhớ mật khẩu” lưu mật khẩu trong `localStorage` của trình duyệt, chỉ nên bật trên máy riêng.
+Mở `http://<IP máy chạy Docker>:8080` trên máy tính hoặc điện thoại cùng Wi-Fi, đăng nhập bằng tài khoản `dashboard`. Ô máy chủ tự điền IP của trang. Tùy chọn “Giữ đăng nhập khi tải lại trang” lưu mật khẩu trong `sessionStorage`: còn khi tải lại trang, tự xóa khi đóng tab hoặc đăng xuất. Mật khẩu không bao giờ được lưu lâu dài trên trình duyệt.
 
 Trang dùng `ws://` không mã hóa nên phải mở bằng `http://`, không mở qua `https://`. Mở trực tiếp tệp `index.html` (file://) cũng được, khi đó tự nhập IP broker.

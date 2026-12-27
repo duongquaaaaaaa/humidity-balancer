@@ -137,6 +137,8 @@ static const char* comfortName(Comfort c) {
 
 // Network
 static const bool wifiEnabled = (strlen(WIFI_SSID) > 0) && (strcmp(WIFI_SSID, "YOUR_WIFI_SSID") != 0);
+// No broker configured (no secrets.h on a real board): stay off MQTT, never use a public broker
+static const bool mqttEnabled = wifiEnabled && strlen(MQTT_HOST) > 0;
 static WiFiClient   wifiClient;
 static PubSubClient mqtt(wifiClient);
 static uint32_t lastWifiTryMs = 0, lastMqttTryMs = 0;
@@ -739,6 +741,7 @@ static void networkStep(uint32_t now) {
     ntpStarted = true;
     Serial.printf("[WIFI] connected, IP %s\n", WiFi.localIP().toString().c_str());
   }
+  if (!mqttEnabled) return;
   if (!mqtt.connected()) {
     if (!elapsed(now, lastMqttTryMs, MQTT_RETRY_MS)) return;
     lastMqttTryMs = now;
@@ -1016,6 +1019,7 @@ void setup() {
     mqtt.setBufferSize(1024);
     mqtt.setSocketTimeout(5);
     mqtt.setKeepAlive(30);
+    if (!mqttEnabled) Serial.println(F("[MQTT] no broker set (include/secrets.h missing?); MQTT disabled"));
   } else {
     Serial.println(F("[WIFI] not configured (edit include/config.h); running offline"));
   }

@@ -283,3 +283,17 @@ button.ghost { background: transparent; padding: 4px 10px; font-size: 13px; }
   .criteria li span.txt { grid-column: 2 / -1; color: var(--muted); }
   .an-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Màn hình máy tính rộng: chia các thẻ thành 2 cột (từ 1200px) hoặc 3 cột (từ
+   1500px), giữ nguyên thứ tự như trên điện thoại (đọc từ cột trái sang phải).
+   Điện thoại và cửa sổ hẹp không đổi. */
+@media (min-width: 1200px) {
+  main, .topbar { max-width: 1480px; }
+  main { column-count: 2; column-gap: 14px; }
+  main > .toolbar, main > .alerts { column-span: all; }
+  main > .card { break-inside: avoid; }
+}
+@media (min-width: 1500px) {
+  main, .topbar { max-width: 1900px; }
+  main { column-count: 3; }
+}

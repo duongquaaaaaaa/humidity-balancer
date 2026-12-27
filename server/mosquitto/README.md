@@ -4,7 +4,7 @@ Broker Mosquitto 2.0 chạy bằng Docker Compose trên một máy trong mạng 
 
 | Cổng | Giao thức | Dùng cho |
 | --- | --- | --- |
-| 1883 | MQTT TCP | ESP32, ingest, Node-RED, MQTTX |
+| 1883 | MQTT TCP | ESP32, MQTTX |
 | 9001 | MQTT qua WebSocket | Dashboard trên trình duyệt |
 
 Persistence bật, nên bản tin retained (`meta`, `status`, `config`) còn sau khi khởi động lại broker.
@@ -14,7 +14,6 @@ Persistence bật, nên bản tin retained (`meta`, `status`, `config`) còn sau
 | Tài khoản | Quyền |
 | --- | --- |
 | `<DEVICE_ID>` (ví dụ `humidity-ctrl-g12-single`) | Ghi `meta`, `telemetry`, `status`, `cmd/ack`; đọc `cmd`, `config`, chỉ trong `home/humidity/<DEVICE_ID>/` |
-| `ingest` | Đọc `meta`, `telemetry`, `status`, `cmd/ack` của mọi thiết bị |
 | `dashboard` | Đọc `home/humidity/#`; ghi `cmd`, `config` |
 
 Tên tài khoản của ESP32 phải trùng `DEVICE_ID`, vì ACL dùng `%u` để giới hạn mỗi thiết bị trong topic của chính nó.
@@ -27,13 +26,12 @@ Cần Docker và plugin Compose (Arch: `sudo pacman -S docker docker-compose && 
 # Tạo tài khoản (lệnh hỏi mật khẩu); tệp passwd không được commit
 server/mosquitto/add-user.sh humidity-ctrl-g12-single
 server/mosquitto/add-user.sh dashboard
-server/mosquitto/add-user.sh ingest
 
 docker compose up -d mosquitto
 docker compose logs -f mosquitto
 ```
 
-Sau khi thêm hoặc đổi mật khẩu khi broker đang chạy: `docker compose restart mosquitto`. Nếu máy có tường lửa, mở cổng 1883 (và 9001 nếu dùng dashboard trên trình duyệt) cho mạng LAN.
+Sau khi thêm hoặc đổi mật khẩu khi broker đang chạy: `docker compose restart mosquitto`. Thư mục `config/` được gắn chỉ đọc vào container, nên broker không sửa được cấu hình. Các tệp trong đó thuộc user `mosquitto` (uid 1883) như Mosquitto yêu cầu, nên sửa `acl` cần `sudo`. Nếu máy có tường lửa, mở cổng 1883 (và 9001 nếu dùng dashboard trên trình duyệt) cho mạng LAN.
 
 ## 2. Nối ESP32 qua Wi-Fi
 

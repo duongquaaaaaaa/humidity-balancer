@@ -34,6 +34,10 @@ let calDirty = false;
 function loadSaved() {
   try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; }
 }
+// Mật khẩu chỉ giữ trong sessionStorage: còn khi tải lại trang, tự xóa khi đóng tab
+const PASS_KEY = STORE + ":pass";
+const getPass = () => sessionStorage.getItem(PASS_KEY) || "";
+const setPass = (p) => (p ? sessionStorage.setItem(PASS_KEY, p) : sessionStorage.removeItem(PASS_KEY));
 function save(obj) {
   localStorage.setItem(STORE, JSON.stringify({ ...loadSaved(), ...obj }));
 }
@@ -41,6 +45,9 @@ function save(obj) {
 // ---------------------------------------------------------------- đăng nhập
 function initLogin() {
   const s = loadSaved();
+  // bản cũ lưu mật khẩu lâu dài trong localStorage: chuyển sang sessionStorage rồi xóa
+  if (s.pass) { setPass(s.pass); save({ pass: undefined }); }
+  s.pass = getPass();
   const pageHost = location.protocol.startsWith("http") ? location.hostname : "";
   $("fHost").value = s.host || pageHost || "";
   $("fPort").value = s.port || 9001;
@@ -56,7 +63,8 @@ function initLogin() {
       user: $("fUser").value.trim(),
       pass: $("fPass").value,
     };
-    save({ host: cfg.host, port: cfg.port, user: cfg.user, pass: $("fRemember").checked ? cfg.pass : undefined });
+    save({ host: cfg.host, port: cfg.port, user: cfg.user });
+    setPass($("fRemember").checked ? cfg.pass : "");
     connect(cfg);
   });
   if (s.host && s.pass) connect({ host: s.host, port: s.port, user: s.user, pass: s.pass });
@@ -134,7 +142,7 @@ function disconnect() {
   if (client) client.end(true);
   client = null;
   devices.clear();
-  save({ pass: undefined });
+  setPass("");
   $("fPass").value = "";
   $("fRemember").checked = false;
   $("app").hidden = true;

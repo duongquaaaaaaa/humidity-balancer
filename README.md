@@ -73,7 +73,7 @@ ESP32 gửi telemetry mỗi 10 giây. Bản tin `status` được gửi ngay khi
 
 Mỗi lệnh có `cmd_id` duy nhất để phát hiện lệnh trùng và đối chiếu phản hồi. Khi đổi ngưỡng, firmware kiểm tra các giá trị nằm trong 20–80% RH, `high - low` tối thiểu 5 điểm phần trăm và `low < target < high`. Offset hiệu chỉnh nằm trong ±10% RH. Ngưỡng và offset được lưu vào flash.
 
-**Bảo mật.** Mặc định (và luôn luôn trong Wokwi) firmware kết nối broker công khai `broker.hivemq.com` qua cổng 1883, không TLS và không xác thực, chỉ phù hợp để thử nghiệm. Trên ESP32 thật, `firmware/include/secrets.h` (không commit) trỏ firmware tới broker riêng trong [`server/mosquitto/`](server/mosquitto/), có tài khoản riêng và ACL theo thiết bị nhưng chưa có TLS.
+**Bảo mật.** Chỉ bản mô phỏng Wokwi kết nối broker công khai `broker.hivemq.com` (không TLS, không xác thực). Trên ESP32 thật, thiếu `secrets.h` thì firmware tắt MQTT chứ không dùng broker công khai; `firmware/include/secrets.h` (không commit) trỏ firmware tới broker riêng trong [`server/mosquitto/`](server/mosquitto/), có tài khoản riêng và ACL theo thiết bị nhưng chưa có TLS.
 
 ## Phần cứng
 
