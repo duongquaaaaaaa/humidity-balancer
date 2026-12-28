@@ -11,7 +11,7 @@
   \node[layer, right=of dev, draw=hbBlue, very thick] (esp) {\textbf{2. Gateway}\\[3pt]\footnotesize ESP32\\lọc cảm biến\\máy trạng thái\\luật an toàn};
   \node[layer, right=of esp] (srv) {\textbf{3. Máy chủ}\\[3pt]\footnotesize Mosquitto 2.0\\xác thực + ACL\\nginx (web)\\Docker Compose};
   \node[layer, right=of srv] (app) {\textbf{4. Ứng dụng}\\[3pt]\footnotesize Trang web\\máy tính, điện thoại\\tiện nghi, dự báo\\lời khuyên};
-  \draw[biarr] (dev) -- node[lbl, above]{1-wire\\I2C, GPIO} (esp);
+  \draw[biarr] (dev) -- node[lbl, above]{1 dây dữ liệu\\I2C, GPIO} (esp);
   \draw[biarr] (esp) -- node[lbl, above]{MQTT\\Wi-Fi :1883} (srv);
   \draw[biarr] (srv) -- node[lbl, above]{WebSocket\\:9001} (app);
 \end{tikzpicture}
